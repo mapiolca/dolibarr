@@ -8,7 +8,7 @@
  * Copyright (C) 2023      William Mead         <william.mead@manchenumerique.fr>
  * Copyright (C) 2024      Jon Bendtsen         <jon.bendtsen.github@jonb.dk>
  * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
- * Copyright (C) 2024-2025  Frédéric France			<frederic.france@free.fr>
+ * Copyright (C) 2024-2026  Frédéric France			<frederic.france@free.fr>
  * Copyright (C) 2026      Pierre Ardoin        <developpeur@lesmetiersdubatiment.fr>
  *
  * This program is free software; you can redistribute it and/or modify
@@ -114,6 +114,11 @@ class Notify
 	public $errors = array();
 
 	/**
+	 * @var string[] Notifications that could not be sent. They do not block the action that triggered them.
+	 */
+	public $warnings = array();
+
+	/**
 	 * @var string
 	 */
 	public $author;
@@ -139,7 +144,9 @@ class Notify
 	 */
 	public $fk_project;
 
-	// This codes actions are defined into table llx_notify_def
+	/**
+	 * @var string[] These codes actions are defined in table llx_notify_def
+	 */
 	public static $arrayofnotifsupported = array(
 		'BILL_CANCEL',
 		'BILL_VALIDATE',
@@ -167,7 +174,12 @@ class Notify
 		'HOLIDAY_VALIDATE',
 		'HOLIDAY_APPROVE',
 		'ACTION_CREATE',
-		'CONTRACT_MODIFY'
+		'CONTRACT_MODIFY',
+		'STOCKTRANSFER_CREATE',
+		'STOCKTRANSFER_MODIFY',
+		'STOCKTRANSFER_VALIDATE',
+		'STOCKTRANSFER_UNVALIDATE',
+		'STOCKTRANSFER_CLOSE'
 	);
 
 	/**
@@ -185,10 +197,10 @@ class Notify
 	 *  Return message that say how many notification (and to which email) will occurs on requested event.
 	 *	This is to show confirmation messages before event is recorded.
 	 *
-	 * 	@param	string	$action		Id of action in llx_c_action_trigger
-	 * 	@param	int		$socid		Id of third party
-	 *  @param	Object	$object		Object the notification is about
-	 *	@return	string				Message
+	 * 	@param	string			$action		Id of action in llx_c_action_trigger
+	 * 	@param	int				$socid		Id of third party
+	 *  @param	?CommonObject	$object		Object the notification is about
+	 *	@return	string						Message
 	 */
 	public function confirmMessage($action, $socid, $object)
 	{
@@ -278,6 +290,7 @@ class Notify
 		if (!$error) {
 			$sql = "DELETE FROM ".MAIN_DB_PREFIX."notify_def";
 			$sql .= " WHERE rowid = ".((int) $this->id);
+			$sql .= " AND entity IN (".getEntity('notify_def').")";
 
 			if (!$this->db->query($sql)) {
 				$error++;
@@ -303,6 +316,8 @@ class Notify
 	 */
 	public function create($user = null, $notrigger = 0)
 	{
+		global $conf;
+
 		$now = dol_now();
 
 		$error = 0;
@@ -320,8 +335,8 @@ class Notify
 
 		$this->db->begin();
 
-		$sql = "INSERT INTO ".MAIN_DB_PREFIX."notify_def (fk_soc, fk_action, fk_contact, type, datec)";
-		$sql .= " VALUES (".((int) $this->socid).", ".((int) $this->event).", ".((int) $this->contact_id).",";
+		$sql = "INSERT INTO ".MAIN_DB_PREFIX."notify_def (entity, fk_soc, fk_action, fk_contact, type, datec)";
+		$sql .= " VALUES (".((int) $conf->entity).", ".((int) $this->socid).", ".((int) $this->event).", ".((int) $this->contact_id).",";
 		$sql .= "'".$this->db->escape($this->type)."', '".$this->db->idate($this->datec)."')";
 
 		$resql = $this->db->query($sql);
@@ -425,6 +440,7 @@ class Notify
 		$sql .= ",fk_action = ".((int) $this->event);
 		$sql .= ",fk_contact = ".((int) $this->contact_id);
 		$sql .= " WHERE rowid = ".((int) $this->id);
+		$sql .= " AND entity IN (".getEntity('notify_def').")";
 
 		$result = $this->db->query($sql);
 		if (!$result) {
@@ -451,10 +467,10 @@ class Notify
 	 *
 	 * @param	string			$notifcode		Code of action in llx_c_action_trigger (new usage) or Id of action in llx_c_action_trigger (old usage)
 	 * @param	int				$socid			Id of third party or 0 for all thirdparties or -1 for no thirdparties
-	 * @param	CommonObject	$object			Object the notification is about (need it to check threshold value of some notifications)
+	 * @param	?CommonObject	$object			Object the notification is about (need it to check threshold value of some notifications)
 	 * @param	int				$userid         Id of user or 0 for all users or -1 for no users
-	 * @param   array   		$scope          Scope where to search
-	 * @return	array|int						Return integer <0 if KO, array of notifications to send if OK
+	 * @param   string[]   		$scope          Scope where to search
+	 * @return	array<string,array{type:'touser'|'tofixedemail',code:string,emaildesc:string,email:string,userid:int,isemailvalid:bool}>|-1		Return integer <0 if KO, array of notifications to send if OK
 	 */
 	public function getNotificationsArray($notifcode, $socid = 0, $object = null, $userid = 0, $scope = array('thirdparty', 'user', 'global'))
 	{
@@ -491,6 +507,7 @@ class Notify
 				$sql .= " AND n.fk_soc = s.rowid";
 				$sql .= $sqlnotifcode;
 				$sql .= " AND s.entity IN (".getEntity('societe').")";
+				$sql .= " AND n.entity IN (".getEntity('notify_def').")";
 				if ($socid > 0) {
 					$sql .= " AND s.rowid = ".((int) $socid);
 				}
@@ -531,6 +548,7 @@ class Notify
 				$sql .= " AND a.rowid = n.fk_action";
 				$sql .= $sqlnotifcode;
 				$sql .= " AND c.entity IN (".getEntity('user').")";
+				$sql .= " AND n.entity IN (".getEntity('notify_def').")";
 				if ($userid > 0) {
 					$sql .= " AND c.rowid = ".((int) $userid);
 				}
@@ -547,7 +565,7 @@ class Notify
 							$newval2 = trim($obj->email);
 							$isvalid = isValidEmail($newval2);
 							if (empty($resarray[$newval2])) {
-								$resarray[$newval2] = array('type' => 'touser', 'code' => trim($obj->code), 'emaildesc' => 'User id '.$obj->rowid, 'email' => $newval2, 'userid' => $obj->rowid, 'isemailvalid' => $isvalid);
+								$resarray[$newval2] = array('type' => 'touser', 'code' => trim($obj->code), 'emaildesc' => 'User id '.$obj->rowid, 'email' => $newval2, 'userid' => (int) $obj->rowid, 'isemailvalid' => $isvalid);
 							}
 						}
 						$i++;
@@ -644,6 +662,12 @@ class Notify
 			return 0;
 		}
 
+		// No e-mail can be sent: nothing to do, and this must not block the action that triggered the notification
+		if (getDolGlobalString('MAIN_DISABLE_ALL_MAILS')) {
+			dol_syslog(get_class($this)."::send notifcode=".$notifcode.", no notification sent, e-mails are disabled by MAIN_DISABLE_ALL_MAILS", LOG_WARNING);
+			return 0;
+		}
+
 		include_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
 
 		dol_syslog(get_class($this)."::send notifcode=".$notifcode.", object id=".$object->id);
@@ -686,6 +710,7 @@ class Notify
 			$sql .= " ".$this->db->prefix()."notify_def as n,";
 			$sql .= " ".$this->db->prefix()."societe as s";
 			$sql .= " WHERE n.fk_contact = c.rowid AND a.rowid = n.fk_action";
+			$sql .= " AND n.entity IN (".getEntity('notify_def').")";
 			$sql .= " AND n.fk_soc = s.rowid";
 			$sql .= " AND c.statut = 1";
 			if (is_numeric($notifcode)) {
@@ -706,6 +731,7 @@ class Notify
 		$sql .= " ".$this->db->prefix()."c_action_trigger as a,";
 		$sql .= " ".$this->db->prefix()."notify_def as n";
 		$sql .= " WHERE n.fk_user = c.rowid AND a.rowid = n.fk_action";
+		$sql .= " AND n.entity IN (".getEntity('notify_def').")";
 		$sql .= " AND c.statut = 1";
 		if (is_numeric($notifcode)) {
 			$sql .= " AND n.fk_action = ".((int) $notifcode); // Old usage
@@ -820,26 +846,26 @@ class Notify
 							case 'FICHINTER_ADD_CONTACT':
 								$link = '<a href="'.$urlwithroot.'/fichinter/card.php?id='.$object->id.'&entity='.$object->entity.'">'.$newref.'</a>';
 								$dir_output = $conf->ficheinter->dir_output;
-								$object_type = 'ficheinter';
+								$object_type = 'fichinter';
 								$mesg = $outputlangs->transnoentitiesnoconv("EMailTextInterventionAddedContact", $link);
 								break;
 							case 'FICHINTER_VALIDATE':
 								$link = '<a href="'.$urlwithroot.'/fichinter/card.php?id='.$object->id.'&entity='.$object->entity.'">'.$newref.'</a>';
 								$dir_output = $conf->ficheinter->dir_output;
-								$object_type = 'ficheinter';
+								$object_type = 'fichinter';
 								$mesg = $outputlangs->transnoentitiesnoconv("EMailTextInterventionValidated", $link);
 								break;
 							case 'FICHINTER_MODIFY':
 								$link = '<a href="'.$urlwithroot.'/fichinter/card.php?id='.$object->id.'&entity='.$object->entity.'">'.$newref.'</a>';
 								$context_info = array_key_exists('signature', $object->context) ? $object->getLibSignedStatus() : '';
 								$dir_output = $conf->ficheinter->dir_output;
-								$object_type = 'ficheinter';
+								$object_type = 'fichinter';
 								$mesg = $outputlangs->transnoentitiesnoconv("EMailTextInterventionModified", $link, $context_info);
 								break;
 							case 'FICHINTER_CLOSE':
 								$link = '<a href="'.$urlwithroot.'/fichinter/card.php?id='.$object->id.'&entity='.$object->entity.'">'.$newref.'</a>';
 								$dir_output = $conf->ficheinter->dir_output;
-								$object_type = 'ficheinter';
+								$object_type = 'fichinter';
 								$mesg = $outputlangs->transnoentitiesnoconv("EMailTextInterventionClosed", $link);
 								break;
 							case 'ORDER_SUPPLIER_VALIDATE':
@@ -931,7 +957,7 @@ class Notify
 							case 'CONTRACT_MODIFY':
 								$link = '<a href="'.$urlwithroot.'/contrat/card.php?id='.$object->id.'&entity='.$object->entity.'">'.$newref.'</a>';
 								$context_info = array_key_exists('signature', $object->context) ? $object->getLibSignedStatus() : '';
-								$dir_output = $conf->contract->multidir_output;
+								$dir_output = rtrim(getMultidirOutput($object, '', 1), '/');
 								$object_type = 'contract';
 								$mesg = $outputlangs->transnoentitiesnoconv("EMailTextContractModified", $link, $context_info);
 								break;
@@ -959,6 +985,12 @@ class Notify
 							$substitutionarray = getCommonSubstitutionArray($outputlangs, 0, null, $object);
 							complete_substitutions_array($substitutionarray, $outputlangs, $object);
 							// Note the substitution array should contains __REF__, __NEWREF__ ....
+							// On a first validation the object still carries its provisional ref while
+							// newref already holds the final one. Use the final ref for __REF__ so the
+							// notification never shows a (PROVxxx) reference to the recipient.
+							if (!empty($object->newref)) {
+								$substitutionarray['__REF__'] = $object->newref;
+							}
 							$subject = make_substitutions($arraydefaultmessage->topic, $substitutionarray, $outputlangs);
 							$message = make_substitutions($arraydefaultmessage->content, $substitutionarray, $outputlangs);
 						} else {
@@ -1024,13 +1056,11 @@ class Notify
 							'notification'
 						);
 
+						// A notification that cannot be sent (mail server down, address refused...) is reported as a
+						// warning: it must not block the action that triggered it (validation of an invoice...)
 						if (! empty($mailfile->error) || ! empty($mailfile->errors)) {
-							$this->error = $mailfile->error;
-							$this->errors = $mailfile->errors;
-							return -1;
-						}
-
-						if ($mailfile->sendfile()) {
+							$this->addSendWarning($from, $sendto, $mailfile);
+						} elseif ($mailfile->sendfile()) {
 							if ($obj->type_target == 'touserid') {
 								$sql = "INSERT INTO ".$this->db->prefix()."notify (daten, fk_action, fk_soc, fk_user, type, objet_type, type_target, objet_id, email)";
 								// @phan-suppress-next-line PhanUndeclaredProperty
@@ -1044,8 +1074,7 @@ class Notify
 								dol_print_error($this->db);
 							}
 						} else {
-							$error++;
-							$this->errors[] = $mailfile->error;
+							$this->addSendWarning($from, $sendto, $mailfile);
 						}
 					} else {
 						dol_syslog("No notification sent for ".$sendto." because email is empty");
@@ -1134,26 +1163,26 @@ class Notify
 					case 'FICHINTER_ADD_CONTACT':
 						$link = '<a href="'.$urlwithroot.'/fichinter/card.php?id='.$object->id.'&entity='.$object->entity.'">'.$newref.'</a>';
 						$dir_output = $conf->ficheinter->dir_output;
-						$object_type = 'ficheinter';
+						$object_type = 'fichinter';
 						$mesg = $langs->transnoentitiesnoconv("EMailTextInterventionAddedContact", $link);
 						break;
 					case 'FICHINTER_VALIDATE':
 						$link = '<a href="'.$urlwithroot.'/fichinter/card.php?id='.$object->id.'&entity='.$object->entity.'">'.$newref.'</a>';
 						$dir_output = $conf->facture->dir_output;
-						$object_type = 'ficheinter';
+						$object_type = 'fichinter';
 						$mesg = $langs->transnoentitiesnoconv("EMailTextInterventionValidated", $link);
 						break;
 					case 'FICHINTER_MODIFY':
 						$link = '<a href="'.$urlwithroot.'/fichinter/card.php?id='.$object->id.'&entity='.$object->entity.'">'.$newref.'</a>';
 						$context_info = array_key_exists('signature', $object->context) ? $object->getLibSignedStatus() : '';
 						$dir_output = $conf->ficheinter->dir_output;
-						$object_type = 'ficheinter';
+						$object_type = 'fichinter';
 						$mesg = $langs->transnoentitiesnoconv("EMailTextInterventionModified", $link, $context_info);
 						break;
 					case 'FICHINTER_CLOSE':
 						$link = '<a href="'.$urlwithroot.'/fichinter/card.php?id='.$object->id.'&entity='.$object->entity.'">'.$newref.'</a>';
 						$dir_output = $conf->facture->dir_output;
-						$object_type = 'ficheinter';
+						$object_type = 'fichinter';
 						$mesg = $langs->transnoentitiesnoconv("EMailTextInterventionClosed", $link);
 						break;
 					case 'ORDER_SUPPLIER_CANCEL':
@@ -1200,13 +1229,13 @@ class Notify
 						$link = '<a href="'.$urlwithroot.'/expedition/card.php?id='.$object->id.'&entity='.$object->entity.'">'.$newref.'</a>';
 						$context_info = array_key_exists('signature', $object->context) ? $object->getLibSignedStatus() : '';
 						$dir_output = $conf->expedition->dir_output."/sending/".get_exdir(0, 0, 0, 1, $object, 'shipment');
-						$object_type = 'order_supplier';
+						$object_type = 'shipping';
 						$mesg = $langs->transnoentitiesnoconv("EMailTextExpeditionModified", $link, $context_info);
 						break;
 					case 'SHIPPING_VALIDATE':
 						$link = '<a href="'.$urlwithroot.'/expedition/card.php?id='.$object->id.'&entity='.$object->entity.'">'.$newref.'</a>';
 						$dir_output = $conf->expedition->dir_output."/sending/".get_exdir(0, 0, 0, 1, $object, 'shipment');
-						$object_type = 'order_supplier';
+						$object_type = 'shipping';
 						$mesg = $langs->transnoentitiesnoconv("EMailTextExpeditionValidated", $link);
 						break;
 					case 'EXPENSE_REPORT_VALIDATE':
@@ -1242,8 +1271,8 @@ class Notify
 					case 'CONTRACT_MODIFY':
 						$link = '<a href="'.$urlwithroot.'/contrat/card.php?id='.$object->id.'&entity='.$object->entity.'">'.$newref.'</a>';
 						$context_info = array_key_exists('signature', $object->context) ? $object->getLibSignedStatus() : '';
-						$dir_output = $conf->contract->multidir_output;
-						$object_type = 'contrat';
+						$dir_output = rtrim(getMultidirOutput($object, '', 1), '/');
+						$object_type = 'contract';
 						$mesg = $langs->transnoentitiesnoconv("EMailTextContractModified", $link, $context_info);
 						break;
 					default:
@@ -1253,7 +1282,7 @@ class Notify
 						break;
 				}
 				$ref = dol_sanitizeFileName($newref);
-				$pdf_path = $dir_output."/".$ref."/".$ref.".pdf";
+				$pdf_path = $dir_output."/".$ref.".pdf";
 				if (!dol_is_file($pdf_path)) {
 					// We can't add PDF as it is not generated yet.
 					$filepdf = '';
@@ -1274,7 +1303,7 @@ class Notify
 				if (!empty($mailTemplateLabel)) {
 					include_once DOL_DOCUMENT_ROOT.'/core/class/html.formmail.class.php';
 					$formmail = new FormMail($this->db);
-					$emailTemplate = $formmail->getEMailTemplate($this->db, $object_type.'_send', $user, $outputlangs, 0, 1, $mailTemplateLabel);
+					$emailTemplate = $formmail->getEMailTemplate($this->db, $object_type, $user, $outputlangs, 0, 1, $mailTemplateLabel);
 				}
 				if (!empty($mailTemplateLabel) && is_object($emailTemplate) && $emailTemplate->id > 0) {
 					if (property_exists($object, 'thirdparty')) {
@@ -1291,6 +1320,12 @@ class Notify
 
 					$substitutionarray = getCommonSubstitutionArray($outputlangs, 0, null, $object);
 					complete_substitutions_array($substitutionarray, $outputlangs, $object);
+					// On a first validation the object still carries its provisional ref while newref
+					// already holds the final one. Use the final ref for __REF__ so the notification
+					// never shows a (PROVxxx) reference to the recipient.
+					if (!empty($object->newref)) {
+						$substitutionarray['__REF__'] = $object->newref;
+					}
 					$subject = make_substitutions($emailTemplate->topic, $substitutionarray, $outputlangs);
 					$message = make_substitutions($emailTemplate->content, $substitutionarray, $outputlangs);
 				} else {
@@ -1341,12 +1376,8 @@ class Notify
 					);
 
 					if (! empty($mailfile->error) || ! empty($mailfile->errors)) {
-						$this->error = $mailfile->error;
-						$this->errors = $mailfile->errors;
-						return -1;
-					}
-
-					if ($mailfile->sendfile()) {
+						$this->addSendWarning($from, $sendto, $mailfile);
+					} elseif ($mailfile->sendfile()) {
 						$sql = "INSERT INTO ".$this->db->prefix()."notify (daten, fk_action, fk_soc, fk_contact, type, type_target, objet_type, objet_id, email)";
 						// @phan-suppress-next-line PhanUndeclaredProperty
 						$sql .= " VALUES ('".$this->db->idate(dol_now())."', ".((int) $notifcodedefid).", ".((!empty($object->socid)  && $object->socid > 0) ? ((int) $object->socid) : 'null').", null, 'email', 'tofixedemail', '".$this->db->escape($object_type)."', ".((int) $object->id).", '".$this->db->escape($sendto)."')";
@@ -1354,8 +1385,7 @@ class Notify
 							dol_print_error($this->db);
 						}
 					} else {
-						$error++;
-						$this->errors[] = $mailfile->error;
+						$this->addSendWarning($from, $sendto, $mailfile);
 					}
 				}
 			}
@@ -1366,6 +1396,23 @@ class Notify
 		} else {
 			return -1 * $error;
 		}
+	}
+
+	/**
+	 * Record a notification that could not be sent: logged, and kept in $this->warnings for the user.
+	 *
+	 * @param	string		$from		Sender
+	 * @param	string		$sendto		Recipient
+	 * @param	CMailFile	$mailfile	Mail that failed
+	 * @return	void
+	 */
+	private function addSendWarning($from, $sendto, $mailfile)
+	{
+		global $langs;
+
+		$reason = $mailfile->error ? $mailfile->error : implode(', ', (array) $mailfile->errors);
+		$this->warnings[] = $langs->trans("ErrorFailedToSendMail", $from, $sendto).($reason ? ' '.$reason : '');
+		dol_syslog(get_class($this)."::send notification to ".$sendto." not sent: ".$reason, LOG_WARNING);
 	}
 
 	/**

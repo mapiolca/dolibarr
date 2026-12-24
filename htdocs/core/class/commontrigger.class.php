@@ -58,7 +58,7 @@ trait CommonTrigger
 	 *
 	 * @param   string    $triggerName  Trigger's name to execute
 	 * @param   ?User     $user         Object user
-	 * @return  int                     Result of run_triggers
+	 * @return  int                     Nb of triggers ran if no error, -Nb of triggers with errors otherwise.
 	 */
 	public function call_trigger($triggerName, $user)
 	{
@@ -66,7 +66,7 @@ trait CommonTrigger
 		global $langs, $conf;
 
 		if (!empty($this->TRIGGER_PREFIX) && strpos($triggerName, $this->TRIGGER_PREFIX . '_') !== 0) {
-			if (!preg_match('/^OBJECT_LINK/', $triggerName) && !preg_match('/^PAYMENTONLINE_/', $triggerName)) {	// We add this exception as we have some call_trigger with a triggeName that is not the business object (as in method inside the commonobjet.class.php to manage links)
+			if (!preg_match('/^OBJECT_LINK/', $triggerName) && !preg_match('/^PAYMENTONLINE_/', $triggerName) && !preg_match('/^DOC_(PREVIEW|DOWNLOAD)$/', $triggerName)) {	// We add this exception as we have some call_trigger with a triggeName that is not the business object (as in method inside the commonobjet.class.php to manage links, or DOC_PREVIEW/DOC_DOWNLOAD for BlockedLog)
 				dol_syslog('The trigger "' . $triggerName . '" does not start with "' . $this->TRIGGER_PREFIX . '_" as required.', LOG_ERR);
 				//dol_print_error(null, 'The trigger "' . $triggerName . '" does not start with "' . $this->TRIGGER_PREFIX . '_" as required.');
 				//exit;
@@ -91,6 +91,7 @@ trait CommonTrigger
 				$this->errors = $interface->errors;
 			}
 		}
+
 		return $result;
 	}
 }

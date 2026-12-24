@@ -3,6 +3,7 @@
  * Copyright (C) 2018-2019	Nicolas ZABOURI				<info@inovea-conseil.com>
  * Copyright (C) 2019-2024	Frédéric France				<frederic.france@free.fr>
  * Copyright (C) 2026		John BOTELLA
+ * Copyright (C) 2026		MDW							<mdeweerd@users.noreply.github.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -27,6 +28,7 @@
  *  \brief      Description and activation file for module QuickMemo
  */
 include_once DOL_DOCUMENT_ROOT.'/core/modules/DolibarrModules.class.php';
+require_once DOL_DOCUMENT_ROOT.'/quickmemo/class/memo.class.php';
 
 
 /**
@@ -41,20 +43,20 @@ class modQuickMemo extends DolibarrModules
 	 */
 	public function __construct($db)
 	{
-		global $conf;
+		global $conf, $langs;
 
 		$this->db = $db;
 
 		// Id for module (must be unique).
 		// Use here a free id (See in Home -> System information -> Dolibarr for list of used modules id).
-		$this->numero = 141916;
+		$this->numero = 55020;
 
 		// Key text used to identify module (for permissions, menus, etc...)
 		$this->rights_class = 'quickmemo';
 
 		// Family can be 'base' (core modules),'crm','financial','hr','projects','products','ecm','technic' (transverse modules),'interface' (link with external tools),'other','...'
 		// It is used to group modules by family in module setup page
-		$this->family = "other";
+		$this->family = "technic";
 
 		// Module position in the family on 2 digits ('01', '10', '20', ...)
 		$this->module_position = '90';
@@ -65,10 +67,12 @@ class modQuickMemo extends DolibarrModules
 		$this->name = preg_replace('/^mod/i', '', get_class($this));
 
 		// DESCRIPTION_FLAG
+		$langs->load("quickmemo");
+
 		// Module description, used if translation string 'ModuleQuickMemoDesc' not found (QuickMemo is name of module).
-		$this->description = "QuickMemoDescription";
+		$this->description = $langs->trans("ModuleQuickMemoDesc");
 		// Used only if file README.md and README-LL.md not found.
-		$this->descriptionlong = "QuickMemoDescription";
+		$this->descriptionlong = $langs->trans("ModuleQuickMemoDesc");
 
 		// Author
 		$this->editor_squarred_logo = '';					// Must be image filename into the module/img directory followed with @modulename. Example: 'myimage.png@quickmemo'
@@ -86,6 +90,20 @@ class modQuickMemo extends DolibarrModules
 		// If file is in module/img directory under name object_pictovalue.png, use this->picto='pictovalue@module'
 		// To use a supported fa-xxx css style of font awesome, use this->picto='xxx'
 		$this->picto = 'fa-sticky-note_far_#9bdb07';
+
+		// Define hooks
+		$contextTabMapping = Memo::getAvailableMemoContextMapping(null, false);
+		$compatibleHooks = [];
+		foreach ($contextTabMapping as $values) {
+			foreach ((array) $values as $value) {
+				$compatibleHooks[] = (string) $value;
+			}
+		}
+		$compatibleHooks = array_unique($compatibleHooks);
+		// Security check
+		$compatibleHooks = array_values(array_filter($compatibleHooks, /** @return int|false */ static function (string $k) {
+			return preg_match('/^[a-zA-Z0-9_]+$/', $k);
+		}));
 
 		// Define some features supported by module (triggers, login, substitutions, menus, css, etc...)
 		$this->module_parts = array(
@@ -117,13 +135,7 @@ class modQuickMemo extends DolibarrModules
 			),
 			// Set here all hooks context managed by module. To find available hook context, make a "grep -r '>initHooks(' *" on source code. You can also set hook context to 'all'
 
-			'hooks' => array(
-				   'data' => array(
-					   'globalcard',
-					   'index',
-				   ),
-				   'entity' => '0',
-			),
+			'hooks' => $compatibleHooks,
 
 			// Set this to 1 if features of module are opened to external users
 			'moduleforexternal' => 0,
@@ -320,26 +332,11 @@ class modQuickMemo extends DolibarrModules
 		$this->menu[$r++] = array(
 			'fk_menu' => 'fk_mainmenu=tools',
 			'type' => 'left',
-			'titre' => 'Memo',
+			'titre' => 'Memos',
 			'prefix' => img_picto('', $this->picto, 'class="paddingright pictofixedwidth valignmiddle"'),
 			'mainmenu' => 'tools',
 			'leftmenu' => 'memo',
-			'url' => '/quickmemo/memo_list.php',
-			'langs' => 'quickmemo',
-			'position' => 1000 + $r,
-			'enabled' => 'isModEnabled("quickmemo")',
-			'perms' => '1',
-			'target' => '',
-			'user' => 2,
-			'object' => 'Memo'
-		);
-		$this->menu[$r++] = array(
-			'fk_menu' => 'fk_mainmenu=tools,fk_leftmenu=memo',
-			'type' => 'left',
-			'titre' => 'List Memo',
-			'mainmenu' => 'tools',
-			'leftmenu' => 'quickmemo_memo_list',
-			'url' => '/quickmemo/memo_list.php',
+			'url' => '/quickmemo/memo_list.php?leftmenu=memo',
 			'langs' => 'quickmemo',
 			'position' => 1000 + $r,
 			'enabled' => 'isModEnabled("quickmemo")',

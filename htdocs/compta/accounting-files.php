@@ -5,7 +5,7 @@
  * Copyright (C) 2020		Maxime DEMAREST				<maxime@indelog.fr>
  * Copyright (C) 2021		Gauthier VERDOL				<gauthier.verdol@atm-consulting.fr>
  * Copyright (C) 2022-2025	Alexandre Spangaro          <alexandre@inovea-conseil.com>
- * Copyright (C) 2024-2025	MDW							<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2024-2026	MDW							<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2024-2026  Frédéric France				<frederic.france@free.fr>
  *
  * This program is free software; you can redistribute it and/or modify
@@ -126,6 +126,12 @@ if (!isModEnabled('comptabilite') && !isModEnabled('accounting')) {
 if ($user->socid > 0) {
 	accessforbidden();
 }
+if (isModEnabled('comptabilite') && !$user->hasRight('compta', 'resultat', 'lire')) {
+	accessforbidden();
+}
+if (isModEnabled('accounting') && !$user->hasRight('accounting', 'mouvements', 'lire')) {
+	accessforbidden();
+}
 
 // Define $arrayofentities if multientity is set.
 $arrayofentities = array();
@@ -166,9 +172,9 @@ $listofchoices = array(
 //$reshook = $hookmanager->executeHooks('doActions', $parameters, $object); // Note that $object may have been modified by some hooks
 //if ($reshook < 0) setEventMessages($hookmanager->error, $hookmanager->errors, 'errors');
 
+/** @var array<?string,array{id:string,entity:string,date:string,date_due:string,paid:float|int,amount_ht:float|int,amount_ttc:float|int,amount_vat:float|int,amount_localtax1:float|int,amount_localtax2:float|int,amount_revenuestamp:float|int,ref:string,fk:string,item:string,thirdparty_name:string,thirdparty_code:string,country_code:string,vatnum:string,sens:string,currency:string,line?:string,name?:string,files?:mixed}> $filesarray */
 $filesarray = array();
-
-'@phan-var-force array<string,array{id:string,entity:string,date:string,date_due:string,paid:float|int,amount_ht:float|int,amount_ttc:float|int,amount_vat:float|int,amount_localtax1:float|int,amount_localtax2:float|int,amount_revenuestamp:float|int,ref:string,fk:string,item:string,thirdparty_name:string,thirdparty_code:string,country_code:string,vatnum:string,sens:string,currency:string,line?:string,name?:string,files?:mixed}> $filesarray';
+'@phan-var-force array<?string,array{id:string,entity:string,date:string,date_due:string,paid:float|int,amount_ht:float|int,amount_ttc:float|int,amount_vat:float|int,amount_localtax1:float|int,amount_localtax2:float|int,amount_revenuestamp:float|int,ref:string,fk:string,item:string,thirdparty_name:string,thirdparty_code:string,country_code:string,vatnum:string,sens:string,currency:string,line?:string,name?:string,files?:mixed}> $filesarray';
 
 $result = false;
 if ($action == 'searchfiles' || $action == 'dl') {	// Test on permission not required here. Test is done per object type later.
@@ -191,12 +197,12 @@ if ($action == 'searchfiles' || $action == 'dl') {	// Test on permission not req
 			if (!empty($sql)) {
 				$sql .= " UNION ALL";
 			}
-			$sql .= "SELECT t.rowid as id, t.entity, t.ref, t.paye as paid, t.total_ht, t.total_ttc, t.total_tva as total_vat,";
+			$sql .= " SELECT t.rowid as id, t.entity, t.ref, t.paye as paid, t.total_ht, t.total_ttc, t.total_tva as total_vat,";
 			$sql .= " t.localtax1, t.localtax2, t.revenuestamp,";
 			$sql .= " t.multicurrency_code as currency, t.fk_soc, t.datef as date, t.date_lim_reglement as date_due, 'Invoice' as item, s.nom as thirdparty_name, s.code_client as thirdparty_code, c.code as country_code, s.tva_intra as vatnum, ".PAY_CREDIT." as sens";
 			$sql .= " FROM ".MAIN_DB_PREFIX."facture as t LEFT JOIN ".MAIN_DB_PREFIX."societe as s ON s.rowid = t.fk_soc LEFT JOIN ".MAIN_DB_PREFIX."c_country as c ON c.rowid = s.fk_pays";
 			$sql .= " WHERE datef between ".$sanitizedwheretail;
-			$sql .= " AND t.entity IN (".$db->sanitize($entity == 1 ? '0,1' : $entity).')';
+			$sql .= " AND t.entity IN (".$db->sanitize($entity == 1 ? '0,1' : ((int) $entity)).')';
 			$sql .= " AND t.fk_statut <> ".Facture::STATUS_DRAFT;
 			if (!empty($projectid)) {
 				$sql .= " AND fk_projet = ".((int) $projectid);
@@ -212,7 +218,7 @@ if ($action == 'searchfiles' || $action == 'dl') {	// Test on permission not req
 			$sql .= " t.multicurrency_code as currency, t.fk_soc, t.datef as date, t.date_lim_reglement as date_due, 'SupplierInvoice' as item, s.nom as thirdparty_name, s.code_fournisseur as thirdparty_code, c.code as country_code, s.tva_intra as vatnum, ".PAY_DEBIT." as sens";
 			$sql .= " FROM ".MAIN_DB_PREFIX."facture_fourn as t LEFT JOIN ".MAIN_DB_PREFIX."societe as s ON s.rowid = t.fk_soc LEFT JOIN ".MAIN_DB_PREFIX."c_country as c ON c.rowid = s.fk_pays";
 			$sql .= " WHERE datef between ".$sanitizedwheretail;
-			$sql .= " AND t.entity IN (".$db->sanitize($entity == 1 ? '0,1' : $entity).')';
+			$sql .= " AND t.entity IN (".$db->sanitize($entity == 1 ? '0,1' : ((int) $entity)).')';
 			$sql .= " AND t.fk_statut <> ".FactureFournisseur::STATUS_DRAFT;
 			if (!empty($projectid)) {
 				$sql .= " AND fk_projet = ".((int) $projectid);
@@ -234,7 +240,7 @@ if ($action == 'searchfiles' || $action == 'dl') {	// Test on permission not req
 				$sql .= " LEFT JOIN " . MAIN_DB_PREFIX . "user as u ON u.rowid = t.fk_user_author";
 				$sql .= " LEFT JOIN " . MAIN_DB_PREFIX . "c_country as c ON c.rowid = u.fk_country";
 				$sql .= " WHERE date_fin between  " . $sanitizedwheretail;
-				$sql .= " AND t.entity IN (" . $db->sanitize($entity == 1 ? '0,1' : $entity) . ')';
+				$sql .= " AND t.entity IN (" . $db->sanitize($entity == 1 ? '0,1' : ((int) $entity)) . ')';
 				$sql .= " AND t.fk_statut <> " . ExpenseReport::STATUS_DRAFT;
 				$sql .= " AND fk_projet = ".((int) $projectid);
 			} else {
@@ -243,7 +249,7 @@ if ($action == 'searchfiles' || $action == 'dl') {	// Test on permission not req
 				$sql .= " t.multicurrency_code as currency, t.fk_user_author as fk_soc, t.date_fin as date, t.date_fin as date_due, 'ExpenseReport' as item, CONCAT(CONCAT(u.lastname, ' '), u.firstname) as thirdparty_name, '' as thirdparty_code, c.code as country_code, '' as vatnum, " . PAY_DEBIT . " as sens";
 				$sql .= " FROM " . MAIN_DB_PREFIX . "expensereport as t LEFT JOIN " . MAIN_DB_PREFIX . "user as u ON u.rowid = t.fk_user_author LEFT JOIN " . MAIN_DB_PREFIX . "c_country as c ON c.rowid = u.fk_country";
 				$sql .= " WHERE date_fin between  " . $sanitizedwheretail;
-				$sql .= " AND t.entity IN (" . $db->sanitize($entity == 1 ? '0,1' : $entity) . ')';
+				$sql .= " AND t.entity IN (" . $db->sanitize($entity == 1 ? '0,1' : ((int) $entity)) . ')';
 				$sql .= " AND t.fk_statut <> " . ExpenseReport::STATUS_DRAFT;
 			}
 		}
@@ -257,7 +263,7 @@ if ($action == 'searchfiles' || $action == 'dl') {	// Test on permission not req
 			$sql .= " '".$db->escape($conf->currency)."' as currency, 0 as fk_soc, t.datedon as date, t.datedon as date_due, 'Donation' as item, t.societe as thirdparty_name, '' as thirdparty_code, c.code as country_code, '' as vatnum, ".PAY_CREDIT." as sens";
 			$sql .= " FROM ".MAIN_DB_PREFIX."don as t LEFT JOIN ".MAIN_DB_PREFIX."c_country as c ON c.rowid = t.fk_country";
 			$sql .= " WHERE datedon between ".$sanitizedwheretail;
-			$sql .= " AND t.entity IN (".$db->sanitize($entity == 1 ? '0,1' : $entity).')';
+			$sql .= " AND t.entity IN (".$db->sanitize($entity == 1 ? '0,1' : ((int) $entity)).')';
 			$sql .= " AND t.fk_statut <> ".Don::STATUS_DRAFT;
 			if (!empty($projectid)) {
 				$sql .= " AND fk_projet = ".((int) $projectid);
@@ -273,7 +279,7 @@ if ($action == 'searchfiles' || $action == 'dl') {	// Test on permission not req
 			$sql .= " '".$db->escape($conf->currency)."' as currency, t.fk_user as fk_soc, t.datep as date, t.dateep as date_due, 'SalaryPayment' as item, CONCAT(CONCAT(u.lastname, ' '), u.firstname)  as thirdparty_name, '' as thirdparty_code, c.code as country_code, '' as vatnum, ".PAY_DEBIT." as sens";
 			$sql .= " FROM ".MAIN_DB_PREFIX."payment_salary as t LEFT JOIN ".MAIN_DB_PREFIX."user as u ON u.rowid = t.fk_user LEFT JOIN ".MAIN_DB_PREFIX."c_country as c ON c.rowid = u.fk_country";
 			$sql .= " WHERE datep between ".$sanitizedwheretail;
-			$sql .= " AND t.entity IN (".$db->sanitize($entity == 1 ? '0,1' : $entity).')';
+			$sql .= " AND t.entity IN (".$db->sanitize($entity == 1 ? '0,1' : ((int) $entity)).')';
 			//$sql.=" AND fk_statut <> ".PaymentSalary::STATUS_DRAFT;
 			if (!empty($projectid)) {
 				$sql .= " AND fk_projet = ".((int) $projectid);
@@ -289,7 +295,7 @@ if ($action == 'searchfiles' || $action == 'dl') {	// Test on permission not req
 			$sql .= " '".$db->escape($conf->currency)."' as currency, 0 as fk_soc, t.date_ech as date, t.periode as date_due, 'SocialContributions' as item, '' as thirdparty_name, '' as thirdparty_code, '' as country_code, '' as vatnum, ".PAY_DEBIT." as sens";
 			$sql .= " FROM ".MAIN_DB_PREFIX."chargesociales as t";
 			$sql .= " WHERE t.date_ech between ".$sanitizedwheretail;
-			$sql .= " AND t.entity IN (".$db->sanitize($entity == 1 ? '0,1' : $entity).')';
+			$sql .= " AND t.entity IN (".$db->sanitize($entity == 1 ? '0,1' : ((int) $entity)).')';
 			//$sql.=" AND fk_statut <> ".ChargeSociales::STATUS_UNPAID;
 			if (!empty($projectid)) {
 				$sql .= " AND fk_projet = ".((int) $projectid);
@@ -305,7 +311,7 @@ if ($action == 'searchfiles' || $action == 'dl') {	// Test on permission not req
 			$sql .= " '".$db->escape($conf->currency)."' as currency, 0 as fk_soc, t.datep as date, t.datep as date_due, 'VariousPayment' as item, '' as thirdparty_name, '' as thirdparty_code, '' as country_code, '' as vatnum, sens";
 			$sql .= " FROM ".MAIN_DB_PREFIX."payment_various as t";
 			$sql .= " WHERE datep between ".$sanitizedwheretail;
-			$sql .= " AND t.entity IN (".$db->sanitize($entity == 1 ? '0,1' : $entity).')';
+			$sql .= " AND t.entity IN (".$db->sanitize($entity == 1 ? '0,1' : ((int) $entity)).')';
 			if (!empty($projectid)) {
 				$sql .= " AND fk_projet = ".((int) $projectid);
 			}
@@ -320,7 +326,7 @@ if ($action == 'searchfiles' || $action == 'dl') {	// Test on permission not req
 			$sql .= " '".$db->escape($conf->currency)."' as currency, 0 as fk_soc, t.datep as date, t.datep as date_due, 'LoanPayment' as item, '' as thirdparty_name, '' as thirdparty_code, '' as country_code, '' as vatnum, ".PAY_DEBIT." as sens";
 			$sql .= " FROM ".MAIN_DB_PREFIX."payment_loan as t LEFT JOIN ".MAIN_DB_PREFIX."loan as l ON l.rowid = t.fk_loan";
 			$sql .= " WHERE datep between ".$sanitizedwheretail;
-			$sql .= " AND l.entity IN (".$db->sanitize($entity == 1 ? '0,1' : $entity).')';
+			$sql .= " AND l.entity IN (".$db->sanitize($entity == 1 ? '0,1' : ((int) $entity)).')';
 		}
 
 		if ($sql) {
@@ -406,6 +412,7 @@ if ($action == 'searchfiles' || $action == 'dl') {	// Test on permission not req
 							$subdir = '';
 							$upload_dir = '';
 							$link = '';
+							$modulepart = '';
 							break;
 					}
 
@@ -519,6 +526,46 @@ if ($result && $action == "dl" && !$error) {	// Test on permission not required 
 	} else {
 		dol_mkdir($dirfortmpfile);
 
+		// Tags of the exported documents, read with one query per document type for the whole
+		// batch: a month of activity holds hundreds of documents and one query per document
+		// would make the export crawl. Only customer and supplier invoices can carry tags,
+		// the other items of the export (various payments, expense reports, salaries,
+		// donations, social contributions, loan payments) have no category type in Dolibarr
+		// and keep an empty column.
+		$tagsofdocuments = array();
+		foreach (array('Invoice' => 'invoice', 'SupplierInvoice' => 'supplier_invoice') as $itemfortags => $tablefortags) {
+			$idsfortags = array();
+			foreach ($filesarray as $filefortags) {
+				if ($filefortags['item'] == $itemfortags) {
+					$idsfortags[] = (int) $filefortags['id'];
+				}
+			}
+			if (empty($idsfortags)) {
+				continue;
+			}
+
+			$sqltags = "SELECT ct.fk_".$db->sanitize($tablefortags)." as fk_object, c.label";
+			$sqltags .= " FROM ".MAIN_DB_PREFIX."categorie_".$db->sanitize($tablefortags)." as ct, ".MAIN_DB_PREFIX."categorie as c";
+			$sqltags .= " WHERE ct.fk_categorie = c.rowid";
+			$sqltags .= " AND ct.fk_".$db->sanitize($tablefortags)." IN (".$db->sanitize(implode(',', $idsfortags)).")";
+			$sqltags .= " AND c.entity IN (".getEntity('category').")";
+			$sqltags .= " ORDER BY c.label";
+
+			$resqltags = $db->query($sqltags);
+			if ($resqltags) {
+				while ($objtags = $db->fetch_object($resqltags)) {
+					$keyfortags = $itemfortags.'_'.$objtags->fk_object;
+					if (empty($tagsofdocuments[$keyfortags])) {
+						$tagsofdocuments[$keyfortags] = array();
+					}
+					$tagsofdocuments[$keyfortags][] = $objtags->label;
+				}
+				$db->free($resqltags);
+			} else {
+				dol_print_error($db);
+			}
+		}
+
 		$log = $langs->transnoentitiesnoconv("Type");
 		if (isModEnabled('multicompany') && isset($mc) && is_object($mc)) {
 			$log .= ','.$langs->transnoentitiesnoconv("Entity");
@@ -539,7 +586,8 @@ if ($result && $action == "dl" && !$error) {	// Test on permission not required 
 		$log .= ','.$langs->transnoentitiesnoconv("Code");
 		$log .= ','.$langs->transnoentitiesnoconv("Country");
 		$log .= ','.$langs->transnoentitiesnoconv("VATIntra");
-		$log .= ','.$langs->transnoentitiesnoconv("Sens")."\n";
+		$log .= ','.$langs->transnoentitiesnoconv("Sens");
+		$log .= ','.$langs->transnoentitiesnoconv("Categories")."\n";
 		$zipname = $dirfortmpfile.'/'.dol_print_date($date_start, 'dayrfc', 'tzuserrel')."-".dol_print_date($date_stop, 'dayrfc', 'tzuserrel');
 		if (!empty($projectid)) {
 			$project = new Project($db);
@@ -585,6 +633,8 @@ if ($result && $action == "dl" && !$error) {	// Test on permission not required 
 				$log .= ',"'.$file['country_code'].'"';
 				$log .= ',"'.$file['vatnum'].'"';
 				$log .= ',"'.$file['sens'].'"';
+				$keyfortags = $file['item'].'_'.$file['id'];
+				$log .= ',"'.(empty($tagsofdocuments[$keyfortags]) ? '' : implode(',', $tagsofdocuments[$keyfortags])).'"';
 				$log .= "\n";
 			}
 			$zip->addFromString('transactions.csv', $log);
@@ -736,7 +786,7 @@ if (!empty($date_start) && !empty($date_stop)) {
 	print $langs->trans("Download");
 	print '</a><br>';
 
-	$param .= '&action=searchfiles';
+	$param .= '&action=searchfiles&token='.newToken();
 
 	/*
 	print '<input type="hidden" name="token" value="'.currentToken().'">';
@@ -764,17 +814,16 @@ if (!empty($date_start) && !empty($date_stop)) {
 	print '<table class="noborder centpercent">';
 	print '<tr class="liste_titre">';
 	print_liste_field_titre($arrayfields['type']['label'], $_SERVER["PHP_SELF"], "item", "", $param, '', $sortfield, $sortorder, 'nowrap ');
-	print_liste_field_titre($arrayfields['date']['label'], $_SERVER["PHP_SELF"], "date", "", $param, '', $sortfield, $sortorder, 'center nowrap ');
-	print_liste_field_titre($arrayfields['date_due']['label'], $_SERVER["PHP_SELF"], "date_due", "", $param, '', $sortfield, $sortorder, 'center nowrap ');
 	print_liste_field_titre($arrayfields['ref']['label'], $_SERVER["PHP_SELF"], "", "", $param, '', $sortfield, $sortorder, 'nowraponall ');
 	print '<th>'.$langs->trans("Document").'</th>';
+	print_liste_field_titre($arrayfields['date']['label'], $_SERVER["PHP_SELF"], "date", "", $param, '', $sortfield, $sortorder, 'center nowrap ');
+	print_liste_field_titre($arrayfields['date_due']['label'], $_SERVER["PHP_SELF"], "date_due", "", $param, '', $sortfield, $sortorder, 'center nowrap ');
 	print '<th>'.$langs->trans("Paid").'</th>';
 	print '<th class="right">'.$langs->trans("TotalHT").(isModEnabled('multicurrency') ? ' ('.$langs->getCurrencySymbol($conf->currency).')' : '').'</th>';
 	print '<th class="right">'.$langs->trans("TotalTTC").(isModEnabled('multicurrency') ? ' ('.$langs->getCurrencySymbol($conf->currency).')' : '').'</th>';
 	print '<th class="right">'.$langs->trans("TotalVAT").(isModEnabled('multicurrency') ? ' ('.$langs->getCurrencySymbol($conf->currency).')' : '').'</th>';
 
 	print '<th>'.$langs->trans("ThirdParty").'</th>';
-	print '<th class="center">'.$langs->trans("Code").'</th>';
 	print '<th class="center">'.$langs->trans("Country").'</th>';
 	print '<th class="center">'.$langs->trans("VATIntra").'</th>';
 	if (isModEnabled('multicurrency')) {
@@ -783,7 +832,7 @@ if (!empty($date_start) && !empty($date_stop)) {
 	print '</tr>';
 
 	if (empty($TData)) {
-		print '<tr class="oddeven"><td colspan="13"><span class="opacitymedium">'.$langs->trans("NoRecordFound").'</span></td>';
+		print '<tr class="oddeven"><td colspan="12"><span class="opacitymedium">'.$langs->trans("NoRecordFound").'</span></td>';
 		if (isModEnabled('multicurrency')) {
 			print '<td></td>';
 		}
@@ -807,16 +856,6 @@ if (!empty($date_start) && !empty($date_stop)) {
 
 			// Type
 			print '<td class="tdoverflowmax150" title="'.dol_escape_htmltag($langs->trans($data['item'])).'">'.$langs->trans($data['item']).'</td>';
-
-			// Date
-			print '<td class="center">';
-			print dol_print_date($data['date'], 'day');
-			print "</td>\n";
-
-			// Date due
-			print '<td class="center">';
-			print dol_print_date($data['date_due'], 'day');
-			print "</td>\n";
 
 			// Ref
 			print '<td class="nowraponall tdoverflowmax150">';
@@ -876,19 +915,22 @@ if (!empty($date_start) && !empty($date_stop)) {
 			print '<td class="tdoverflowmax150">';
 			if (!empty($data['files'])) {
 				foreach ($data['files'] as $id => $filecursor) {
-					$tmppreview = $formfile->showPreview($filecursor, $filecursor['modulepart'], $filecursor['subdir'].'/'.$filecursor['name'], 0);
-					if ($tmppreview) {
-						print $tmppreview;
-					}
 					$filename = ($filecursor['name'] ? $filecursor['name'] : $filecursor['ref']);
-					print '<a href='.DOL_URL_ROOT.'/'.$filecursor['link'].' target="_blank" rel="noopener noreferrer" title="'.dol_escape_htmltag($filename).'">';
-					if (empty($tmppreview)) {
-						print img_picto('', 'generic', '', 0, 0, 0, '', 'pictonopreview pictofixedwidth paddingright');
-					}
-					print $filename;
-					print '</a><br>';
+					print '<a href='.DOL_URL_ROOT.'/'.$filecursor['link'].' target="_blank" rel="noopener noreferrer" title="'.dolPrintHTMLForAttribute($filename).'">';
+					print img_mime($filecursor['subdir'].'/'.$filecursor['name'], $filename, 'pictofixedwidth');
+					print '</a>';
 				}
 			}
+			print "</td>\n";
+
+			// Date
+			print '<td class="center">';
+			print dol_print_date($data['date'], 'day');
+			print "</td>\n";
+
+			// Date due
+			print '<td class="center">';
+			print dol_print_date($data['date_due'], 'day');
 			print "</td>\n";
 
 			// Paid
@@ -913,9 +955,11 @@ if (!empty($date_start) && !empty($date_stop)) {
 			// Total VAT
 			print '<td class="right"><span class="amount">'.price(price2num($data['sens'] ? $data['amount_vat'] : -$data['amount_vat'], 'MT'))."</span></td>\n";
 
-			print '<td class="tdoverflowmax150" title="'.dol_escape_htmltag($data['thirdparty_name']).'">'.dol_escape_htmltag($data['thirdparty_name'])."</td>\n";
-
-			print '<td class="center">'.$data['thirdparty_code']."</td>\n";
+			print '<td class="tdlineheightsmall tdoverflowmax150" title="'.dol_escape_htmltag($data['thirdparty_name']).'">'.dol_escape_htmltag($data['thirdparty_name']);
+			if (!empty($data['thirdparty_code'])) {
+				print '<br><span class="opacitymedium small">'.dol_escape_htmltag($data['thirdparty_code']).'</span>';
+			}
+			print "</td>\n";
 
 			print '<td class="center">'.$data['country_code']."</td>\n";
 
@@ -945,7 +989,7 @@ if (!empty($date_start) && !empty($date_stop)) {
 		print '<td class="right">'.price(price2num($totalET_credit, 'MT')).'</td>';
 		print '<td class="right">'.price(price2num($totalIT_credit, 'MT')).'</td>';
 		print '<td class="right">'.price(price2num($totalVAT_credit, 'MT')).'</td>';
-		print '<td colspan="4"></td>';
+		print '<td colspan="3"></td>';
 		if (isModEnabled('multicurrency')) {
 			print '<td></td>';
 		}
@@ -956,7 +1000,7 @@ if (!empty($date_start) && !empty($date_stop)) {
 		print '<td class="right">'.price(price2num($totalET_debit, 'MT')).'</td>';
 		print '<td class="right">'.price(price2num($totalIT_debit, 'MT')).'</td>';
 		print '<td class="right">'.price(price2num($totalVAT_debit, 'MT')).'</td>';
-		print '<td colspan="4"></td>';
+		print '<td colspan="3"></td>';
 		if (isModEnabled('multicurrency')) {
 			print '<td></td>';
 		}
@@ -967,7 +1011,7 @@ if (!empty($date_start) && !empty($date_stop)) {
 		print '<td class="right">'.price(price2num($totalET_credit + $totalET_debit, 'MT')).'</td>';
 		print '<td class="right">'.price(price2num($totalIT_credit + $totalIT_debit, 'MT')).'</td>';
 		print '<td class="right">'.price(price2num($totalVAT_credit + $totalVAT_debit, 'MT')).'</td>';
-		print '<td colspan="4"></td>';
+		print '<td colspan="3"></td>';
 		if (isModEnabled('multicurrency')) {
 			print '<td></td>';
 		}

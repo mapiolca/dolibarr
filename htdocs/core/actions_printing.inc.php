@@ -1,7 +1,7 @@
 <?php
 /* Copyright (C) 2014-2016  Laurent Destailleur  	<eldy@users.sourceforge.net>
  * Copyright (C) 2014-2025  Frédéric France      	<frederic.france@free.fr>
- * Copyright (C) 2024		MDW						<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -23,6 +23,8 @@
  *  \ingroup        core
  *  \brief          Code for actions print_file to print file (with calling trigger) when using the Direct Print feature.
  *  				The relative filename to print must be provided into GETPOST('file', 'alpha') parameter
+ *
+ *  				This file is no more used for certified version, direct print feature has been disabled.
  */
 
 
@@ -46,11 +48,16 @@ if ($action == 'print_file' && $user->hasRight('printing', 'read')) {
 	if (!empty($list)) {
 		$printerfound = 0;
 		foreach ($list as $driver) {
+			$classfile = null;
 			foreach ($dirmodels as $dir) {
-				if (file_exists(dol_buildpath($dir, 0).$driver.'.modules.php')) {
-					$classfile = dol_buildpath($dir, 0).$driver.'.modules.php';
+				$tmpclassfile = dol_buildpath($dir, 0).$driver.'.modules.php';
+				if (file_exists($tmpclassfile)) {
+					$classfile = $tmpclassfile;
 					break;
 				}
+			}
+			if ($classfile === null) {
+				continue;
 			}
 			require_once $classfile;
 			$classname = 'printing_'.$driver;
@@ -73,14 +80,14 @@ if ($action == 'print_file' && $user->hasRight('printing', 'read')) {
 						$refinvoice = preg_replace('/[\/\\\\].*$/', '', $filetoprint);
 						$tmpinvoice = new Facture($db);
 						$tmpinvoice->fetch(0, $refinvoice);
-						if ($tmpinvoice->id > 0) {
-							// Increase counter by 1
+						if ($tmpinvoice->id > 0 && $tmpinvoice->status == Facture::STATUS_CLOSED) {
+							// If no more a temporary invoice, we increase counter by 1 (same rule as in document.php)
 							$sql = "UPDATE ".MAIN_DB_PREFIX."facture SET pos_print_counter = pos_print_counter + 1";
 							$sql .= " WHERE rowid = ".((int) $tmpinvoice->id);
 							$db->query($sql);
 
 							//$tmpinvoice->pos_print_counter += 1;
-							//$tmpinvoice->update($user, 1);	// We disable trigger here because we already call the trigger $action = DOC_PREVIEW or DOC_DOWNLOAD just after
+							//$tmpinvoice->update($user, 1);			// We disable trigger here because we already call the trigger $action = DOC_PREVIEW or DOC_DOWNLOAD just after
 						}
 					}
 

@@ -65,6 +65,8 @@ $limit = GETPOSTINT('limit') ? GETPOSTINT('limit') : $conf->liste_limit;
 $confirm = GETPOST('confirm', 'alpha');
 
 $chartofaccounts = GETPOSTINT('chartofaccounts');
+$nbboundlines = 0;
+$nbbookkeeping = 0;
 
 $permissiontoadd = $user->hasRight('accounting', 'chartofaccount');
 $permissiontodelete = $user->hasRight('accounting', 'chartofaccount');
@@ -167,11 +169,35 @@ if (empty($reshook)) {
 		$search_active = "";
 		$search_array_options = array();
 	}
-	if ((GETPOSTINT('valid_change_chart') && GETPOSTINT('chartofaccounts') > 0)	// explicit click on button 'Change and load' with js on
+	if ($action == 'confirm_change_chart' && $confirm != 'yes') {
+		$action = '';
+	} elseif ((GETPOSTINT('valid_change_chart') && GETPOSTINT('chartofaccounts') > 0)	// explicit click on button 'Change and load' with js on
 		|| (GETPOSTINT('chartofaccounts') > 0 && GETPOSTINT('chartofaccounts') != getDolGlobalInt('CHARTOFACCOUNTS'))) {	// a submit of form is done and chartofaccounts combo has been modified
 		$error = 0;
 
-		if ($chartofaccounts > 0 /* && $permissiontoadd */) {
+		// Nothing is migrated to the new chart, so ask for a confirmation if the current chart is already used
+		$currentchart = getDolGlobalInt('CHARTOFACCOUNTS');
+		if ($currentchart > 0 && $chartofaccounts != $currentchart && $action != 'confirm_change_chart') {
+			foreach (array('facturedet', 'facture_fourn_det', 'expensereport_det') as $tablebound) {
+				$sql = "SELECT COUNT(d.rowid) as nb FROM ".MAIN_DB_PREFIX.$db->sanitize($tablebound)." as d";
+				$sql .= " INNER JOIN ".MAIN_DB_PREFIX."accounting_account as aa ON aa.rowid = d.fk_code_ventilation";
+				$sql .= " INNER JOIN ".MAIN_DB_PREFIX."accounting_system as s ON s.pcg_version = aa.fk_pcg_version";
+				$sql .= " WHERE s.rowid = ".((int) $currentchart)." AND aa.entity = ".((int) $conf->entity);
+				$resql = $db->query($sql);
+				if ($resql && ($obj = $db->fetch_object($resql))) {
+					$nbboundlines += (int) $obj->nb;
+				}
+			}
+			$sql = "SELECT COUNT(rowid) as nb FROM ".MAIN_DB_PREFIX."accounting_bookkeeping WHERE entity = ".((int) $conf->entity);
+			$resql = $db->query($sql);
+			if ($resql && ($obj = $db->fetch_object($resql))) {
+				$nbbookkeeping = (int) $obj->nb;
+			}
+		}
+
+		if ($nbboundlines + $nbbookkeeping > 0) {
+			$action = 'ask_change_chart';
+		} elseif ($chartofaccounts > 0 /* && $permissiontoadd */) {
 			$country_code = '';
 			// Get language code for this $chartofaccounts
 			$sql = 'SELECT code FROM '.MAIN_DB_PREFIX.'c_country as c, '.MAIN_DB_PREFIX.'accounting_system as a';
@@ -231,9 +257,21 @@ if (empty($reshook)) {
 	} elseif ($action == 'enable' /* && $permissiontoadd */) {
 		if ($accounting->fetch($id)) {
 			$mode = GETPOSTINT('mode');
-			$result = $accounting->accountActivate($id, $mode);
-			if ($result < 0) {
-				setEventMessages($accounting->error, $accounting->errors, 'errors');
+			// Block the activation of matching on a centralized account
+			if ($mode == 1 && !empty($accounting->centralized)) {
+				setEventMessages($langs->trans('CentralizedAccountCannotBeMatchable'), null, 'errors');
+			} else {
+				$result = $accounting->accountActivate($id, $mode);
+				if ($result < 0) {
+					setEventMessages($accounting->error, $accounting->errors, 'errors');
+				}
+				// When activating centralized mode, force matchable to 0
+				if ($mode == 2 && $result >= 0) {
+					$result = $accounting->accountDeactivate($id, 1);
+					if ($result < 0) {
+						setEventMessages($accounting->error, $accounting->errors, 'errors');
+					}
+				}
 			}
 		}
 		$action = 'update';
@@ -253,6 +291,11 @@ llxHeader('', $langs->trans("ListAccounts"), $help_url, '', 0, 0, '', '', '', 'm
 
 if ($action == 'delete') {
 	$formconfirm = $form->formconfirm($_SERVER["PHP_SELF"].'?id='.$id, $langs->trans('DeleteAccount'), $langs->trans('ConfirmDeleteAccount'), 'confirm_delete', '', 0, 1);
+	print $formconfirm;
+}
+if ($action == 'ask_change_chart') {
+	$question = $langs->trans('ConfirmChangeChartOfAccountsWithData', $nbboundlines, $nbbookkeeping);
+	$formconfirm = $form->formconfirm($_SERVER["PHP_SELF"].'?valid_change_chart=1&chartofaccounts='.((int) $chartofaccounts), $langs->trans('ChangeAndLoad'), $question, 'confirm_change_chart', '', 0, 1, 0, 600);
 	print $formconfirm;
 }
 
@@ -393,6 +436,15 @@ if ($resql) {
 	if ($search_pcgtype) {
 		$param .= '&search_pcgtype='.urlencode($search_pcgtype);
 	}
+	if ($search_active != '' && $search_active != '-1') {
+		$param .= '&search_active='.urlencode((string) $search_active);
+	}
+	if ($search_reconcilable != '' && $search_reconcilable != '-1') {
+		$param .= '&search_reconcilable='.urlencode((string) $search_reconcilable);
+	}
+	if ($search_centralized != '' && $search_centralized != '-1') {
+		$param .= '&search_centralized='.urlencode((string) $search_centralized);
+	}
 	if ($search_import_key) {
 		$param .= '&search_import_key='.urlencode($search_import_key);
 	}
@@ -500,7 +552,7 @@ if ($resql) {
 	print '<br>';
 
 	$varpage = empty($contextpage) ? $_SERVER["PHP_SELF"] : $contextpage;
-	$htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, getDolGlobalString('MAIN_CHECKBOX_LEFT_COLUMN'));  // This also change content of $arrayfields with user setup
+	$htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column);  // This also change content of $arrayfields with user setup
 	$selectedfields = ($mode != 'kanban' ? $htmlofselectarray : '');
 	$selectedfields .= (count($arrayofmassactions) ? $form->showCheckAddButtons('checkforselect', 1) : '');
 
@@ -525,7 +577,7 @@ if ($resql) {
 	print '<tr class="liste_titre_filter">';
 
 	// Action column
-	if (getDolGlobalString('MAIN_CHECKBOX_LEFT_COLUMN')) {
+	if ($conf->main_checkbox_left_column) {
 		print '<td class="liste_titre center maxwidthsearch">';
 		$searchpicto = $form->showFilterButtons('left');
 		print $searchpicto;
@@ -586,7 +638,7 @@ if ($resql) {
 	}
 
 	// Action column
-	if (!getDolGlobalString('MAIN_CHECKBOX_LEFT_COLUMN')) {
+	if (!$conf->main_checkbox_left_column) {
 		print '<td class="liste_titre center maxwidthsearch">';
 		$searchpicto = $form->showFilterButtons();
 		print $searchpicto;
@@ -601,7 +653,7 @@ if ($resql) {
 	// --------------------------------------------------------------------
 	print '<tr class="liste_titre">';
 	// Action column
-	if (getDolGlobalString('MAIN_CHECKBOX_LEFT_COLUMN')) {
+	if ($conf->main_checkbox_left_column) {
 		print_liste_field_titre($selectedfields, $_SERVER["PHP_SELF"], "", '', '', '', $sortfield, $sortorder, 'center maxwidthsearch actioncolumn ');
 		$totalarray['nbfield']++;
 	}
@@ -633,7 +685,7 @@ if ($resql) {
 	}
 
 	// Hook fields
-	$parameters = array('arrayfields' => $arrayfields, 'param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder);
+	$parameters = array('arrayfields' => $arrayfields, 'param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder, 'totalarray' => &$totalarray);
 	$reshook = $hookmanager->executeHooks('printFieldListTitle', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
 	print $hookmanager->resPrint;
 
@@ -654,7 +706,7 @@ if ($resql) {
 		$totalarray['nbfield']++;
 	}
 	// Action column
-	if (!getDolGlobalString('MAIN_CHECKBOX_LEFT_COLUMN')) {
+	if (!$conf->main_checkbox_left_column) {
 		print_liste_field_titre($selectedfields, $_SERVER["PHP_SELF"], "", '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ');
 		$totalarray['nbfield']++;
 	}
@@ -673,7 +725,7 @@ if ($resql) {
 		print '<tr class="oddeven">';
 
 		// Action column
-		if (getDolGlobalString('MAIN_CHECKBOX_LEFT_COLUMN')) {
+		if ($conf->main_checkbox_left_column) {
 			print '<td class="center nowraponall">';
 			// if ($permissiontoadd) { // test is always true
 			print '<a class="editfielda" href="./card.php?action=update&token='.newToken().'&id='.$obj->rowid.'&backtopage='.urlencode($_SERVER["PHP_SELF"].'?'.$param).'">';
@@ -812,17 +864,24 @@ if ($resql) {
 			}
 		}
 
-		// Activated or not reconciliation on an accounting account
+		// Activated or not matching on an accounting account
 		if (!empty($arrayfields['aa.reconcilable']['checked'])) {
 			print '<td class="center">';
-			if (empty($obj->reconcilable)) {
-				print '<a class="reposition" href="'.$_SERVER["PHP_SELF"].'?id='.$obj->rowid.'&action=enable&page='.$page.'&mode=1&token='.newToken().'">';
-				print img_picto($langs->trans("Disabled"), 'switch_off');
+			if (!empty($obj->centralized)) {
+				// Centralized account: matching not possible, grayed out switch
+				print '<a style="cursor:not-allowed;" title="' . dol_escape_htmltag($langs->trans('CentralizedAccountCannotBeMatchable')) . '">';
+				print img_picto('', !empty($obj->reconcilable) ? 'switch_on' : 'switch_off', '', 0, 0, 1, '', 'opacitymedium');
 				print '</a>';
 			} else {
-				print '<a class="reposition" href="'.$_SERVER["PHP_SELF"].'?id='.$obj->rowid.'&action=disable&page='.$page.'&mode=1&token='.newToken().'">';
-				print img_picto($langs->trans("Activated"), 'switch_on');
-				print '</a>';
+				if (empty($obj->reconcilable)) {
+					print '<a class="reposition" href="' . $_SERVER['PHP_SELF'] . '?id=' . $obj->rowid . '&action=enable&page=' . $page . '&mode=1&token=' . newToken() . '">';
+					print img_picto($langs->trans('Disabled'), 'switch_off');
+					print '</a>';
+				} else {
+					print '<a class="reposition" href="' . $_SERVER['PHP_SELF'] . '?id=' . $obj->rowid . '&action=disable&page=' . $page . '&mode=1&token=' . newToken() . '">';
+					print img_picto($langs->trans('Activated'), 'switch_on');
+					print '</a>';
+				}
 			}
 			print '</td>';
 			if (!$i) {
@@ -867,7 +926,7 @@ if ($resql) {
 		}
 
 		// Action column
-		if (!getDolGlobalString('MAIN_CHECKBOX_LEFT_COLUMN')) {
+		if (!$conf->main_checkbox_left_column) {
 			print '<td class="center nowraponall">';
 			// if ($permissiontoadd) { // test is always true
 			print '<a class="editfielda" href="./card.php?action=update&token='.newToken().'&id='.$obj->rowid.'&backtopage='.urlencode($_SERVER["PHP_SELF"].'?'.$param.'&page='.$page).'">';

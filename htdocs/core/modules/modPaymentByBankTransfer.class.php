@@ -81,14 +81,6 @@ class modPaymentByBankTransfer extends DolibarrModules
 		$this->const = array();
 		$r = 0;
 
-		/*$this->const[$r][0] = "BANK_ADDON_PDF";
-		$this->const[$r][1] = "chaine";
-		$this->const[$r][2] = "sepamandate";
-		$this->const[$r][3] = 'Name of manager to generate SEPA mandate';
-		$this->const[$r][4] = 0;
-		$r++;*/
-
-
 		// Boxes
 		$this->boxes = array();
 
@@ -123,6 +115,13 @@ class modPaymentByBankTransfer extends DolibarrModules
 		$this->rights[$r][2] = 'a';
 		$this->rights[$r][3] = 0;
 		$this->rights[$r][4] = 'debit';
+
+		$r++;
+		$this->rights[$r][0] = 565;
+		$this->rights[$r][1] = 'Delete a bank transfer payment request';
+		$this->rights[$r][2] = 'd';
+		$this->rights[$r][3] = 0;
+		$this->rights[$r][4] = 'delete';
 
 		// Menus
 		//-------

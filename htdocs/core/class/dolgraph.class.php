@@ -1,8 +1,8 @@
 <?php
 /* Copyright (c) 2003-2006  Rodolphe Quiedeville    <rodolphe@quiedeville.org>
  * Copyright (c) 2004-2015  Laurent Destailleur     <eldy@users.sourceforge.net>
- * Copyright (C) 2024-2025	MDW						<mdeweerd@users.noreply.github.com>
- * Copyright (C) 2024		Frédéric France			<frederic.france@free.fr>
+ * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2024-2026  Frédéric France			<frederic.france@free.fr>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -126,6 +126,11 @@ class DolGraph
 	public $hideYGrid = false;
 
 	/**
+	 * @var int 	Precision of Y axis ticks (-1 = automatic)
+	 */
+	public $PrecisionY = -1;
+
+	/**
 	 * @var string[]
 	 */
 	public $Legend = array();
@@ -145,6 +150,10 @@ class DolGraph
 	 * @var int<0,1>
 	 */
 	public $showpercent = 0;
+	/**
+	 * @var int<0,1>		Show the "Not enough data yet" message instead of the graph
+	 */
+	public $shownographyet = 0;
 	/**
 	 * @var float
 	 */
@@ -223,8 +232,8 @@ class DolGraph
 		}
 
 		// Load color of the theme
-		$color_file = DOL_DOCUMENT_ROOT . '/theme/' . $conf->theme . '/theme_vars.inc.php';
-		if (is_readable($color_file)) {
+		$color_file = dol_getThemeFilePath('theme_vars.inc.php');
+		if ($color_file && is_readable($color_file)) {
 			include $color_file;
 			if (isset($theme_bordercolor)) {
 				$this->bordercolor = $theme_bordercolor;
@@ -240,7 +249,7 @@ class DolGraph
 
 		$this->_library = $library;
 		if ($this->_library == 'auto') {
-			$this->_library = (!getDolGlobalString('MAIN_JS_GRAPH') ? 'chart' : $conf->global->MAIN_JS_GRAPH);
+			$this->_library = (!getDolGlobalString('MAIN_JS_GRAPH') ? 'chart' : getDolGlobalString('MAIN_JS_GRAPH'));
 		}
 	}
 
@@ -549,6 +558,19 @@ class DolGraph
 	{
 		// phpcs:enable
 		return $this->MinValue;
+	}
+
+	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
+	/**
+	 * Set precision of Y axis ticks
+	 *
+	 * @param	int		$precision	Precision of Y ticks (-1 for automatic, 0 or more to force integer or rounded values)
+	 * @return	void
+	 */
+	public function SetPrecisionY($precision)
+	{
+		// phpcs:enable
+		$this->PrecisionY = (int) $precision;
 	}
 
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
@@ -937,7 +959,7 @@ class DolGraph
 			if (isset($this->type[$firstlot]) && in_array($this->type[$firstlot], array('pie', 'piesemicircle', 'polar'))) {
 				foreach ($values as $x => $y) {
 					if (isset($y)) {
-						$series[$i] .= 'd' . $i . '.push({"label":"' . dol_escape_js($legends[$x]) . '", "data":' . $y . '});' . "\n";
+						$series[$i] .= 'd' . $i . '.push({"label":\'' . dol_escape_js($legends[$x]) . '\', "data":' . $y . '});' . "\n";
 					}
 				}
 			} else {
@@ -1131,7 +1153,7 @@ class DolGraph
 				if (isset($this->type[$i]) && ($this->type[$i] == 'lines' || $this->type[$i] == 'linesnopoint')) {
 					$this->stringtoshow .= 'lines: { show: true, fill: false }, points: { show: ' . ($this->type[$i] == 'linesnopoint' ? 'false' : 'true') . ' }, ';
 				}
-				$this->stringtoshow .= 'color: "#' . $color . '", label: "' . (isset($this->Legend[$i]) ? dol_escape_js($this->Legend[$i]) : '') . '", data: d' . $i . ' }';
+				$this->stringtoshow .= 'color: "#' . $color . '", label: \'' . dol_escape_js(isset($this->Legend[$i]) ? $this->Legend[$i] : '') . '\', data: d' . $i . ' }';
 				$i++;
 			}
 			// shadowSize: 0 -> Drawing is faster without shadows
@@ -1150,7 +1172,11 @@ class DolGraph
 			$this->stringtoshow .= '] }' . "\n";
 
 			// Yaxis
-			$this->stringtoshow .= ', yaxis: { min: ' . $this->MinValue . ', max: ' . ($this->MaxValue) . ' }' . "\n";
+			$this->stringtoshow .= ', yaxis: { min: ' . $this->MinValue . ', max: ' . ($this->MaxValue);
+			if ($this->PrecisionY >= 0) {
+				$this->stringtoshow .= ', tickDecimals: ' . ((int) $this->PrecisionY) . ', minTickSize: 1';
+			}
+			$this->stringtoshow .= ' }' . "\n";
 
 			// Background color
 			$color1 = sprintf("%02x%02x%02x", $this->bgcolorgrid[0], $this->bgcolorgrid[0], $this->bgcolorgrid[2]);
@@ -1229,9 +1255,10 @@ class DolGraph
 				$legends[$x] = (array_key_exists('label', $valarray) ? $valarray['label'] : $valarray[0]);
 				$array_of_ykeys = array_keys($valarray);
 				$alabelexists = 1;
-				$tmpykey = explode('_', (string) ($array_of_ykeys[$i + ($alabelexists ? 1 : 0)]), 3);
+				$ykeyindex = $i + ($alabelexists ? 1 : 0);
+				$tmpykey = isset($array_of_ykeys[$ykeyindex]) ? explode('_', (string) $array_of_ykeys[$ykeyindex], 3) : array();
 				if (isset($tmpykey[2]) && (!empty($tmpykey[2]) || $tmpykey[2] == '0')) {		// This is a 'Group by' array
-					$tmpvalue = (array_key_exists('y_' . $tmpykey[1] . '_' . $tmpykey[2], $valarray) ? $valarray['y_' . $tmpykey[1] . '_' . $tmpykey[2]] : $valarray[$i + 1]);
+					$tmpvalue = (array_key_exists('y_' . $tmpykey[1] . '_' . $tmpykey[2], $valarray) ? $valarray['y_' . $tmpykey[1] . '_' . $tmpykey[2]] : ($valarray[$i + 1] ?? null));
 					$values[$x] = (is_numeric($tmpvalue) ? $tmpvalue : null);
 					$arrayofgroupslegend[$i] = array(
 						'stacknum' => (int) $tmpykey[1],
@@ -1239,7 +1266,7 @@ class DolGraph
 						'legendwithgroup' => ($this->Legend[$tmpykey[1]] ?? '') . ' - ' . $tmpykey[2]
 					);
 				} else {
-					$tmpvalue = (array_key_exists('y_' . $i, $valarray) ? $valarray['y_' . $i] : $valarray[$i + 1]);
+					$tmpvalue = (array_key_exists('y_' . $i, $valarray) ? $valarray['y_' . $i] : ($valarray[$i + 1] ?? null));
 					//var_dump($i.'_'.$x.'_'.$tmpvalue);
 					$values[$x] = (is_numeric($tmpvalue) ? $tmpvalue : null);
 				}
@@ -1284,7 +1311,9 @@ class DolGraph
 		if (isset($this->type[$firstlot])) {
 			$cssfordiv .= ' dolgraphchar' . $this->type[$firstlot];
 		}
-		$this->stringtoshow .= '<div id="placeholder_'.$tag.'" style="min-height: '.$this->height.(strpos((string) $this->height, '%') > 0 ? '' : 'px').'; max-height: '.(strpos((string) $this->height, '%') > 0 ? $this->height : ((int) $this->height + 100) . 'px').'; width:'.$this->width.(strpos((string) $this->width, '%') > 0 ? '' : 'px').';" class="'.$cssfordiv.' dolgraph'.(empty($dolxaxisvertical) ? '' : ' '.$dolxaxisvertical).(empty($this->cssprefix) ? '' : ' dolgraph'.$this->cssprefix).' center">'."\n";
+		$this->stringtoshow .= '<div id="placeholder_'.$tag.'" style="min-height: '.$this->height.(strpos((string) $this->height, '%') > 0 ? '' : 'px').'; max-height: '.(strpos((string) $this->height, '%') > 0 ? $this->height : ((int) $this->height + 100) . 'px').'; width:'
+			.$this->width.(strpos((string) $this->width, '%') > 0 ? '' : 'px').';" class="'
+			.$cssfordiv.' dolgraph'.(empty($dolxaxisvertical) ? '' : ' '.$dolxaxisvertical).(empty($this->cssprefix) ? '' : ' dolgraph'.$this->cssprefix).' center">'."\n";
 		$this->stringtoshow .= '<canvas id="canvas_'.$tag.'"></canvas></div>'."\n";
 
 		$this->stringtoshow .= '<script nonce="'.getNonce().'" id="' . $tag . '">' . "\n";
@@ -1347,16 +1376,19 @@ class DolGraph
 				if ($i > 0) {
 					$this->stringtoshow .= ', ' . "\n";
 				}
-				if (is_array($this->datacolor[$i])) {
-					$color = 'rgb(' . $this->datacolor[$i][0] . ', ' . $this->datacolor[$i][1] . ', ' . $this->datacolor[$i][2] . ')'; // If datacolor is array(R, G, B)
-				} else {
-					$tmp = str_replace('#', '', $this->datacolor[$i]);
+				$datacolor_item = isset($this->datacolor[$i]) ? $this->datacolor[$i] : null;
+				if (is_array($datacolor_item)) {
+					$color = 'rgb(' . $datacolor_item[0] . ', ' . $datacolor_item[1] . ', ' . $datacolor_item[2] . ')'; // If datacolor is array(R, G, B)
+				} elseif ($datacolor_item !== null) {
+					$tmp = str_replace('#', '', $datacolor_item);
 					if (strpos($tmp, '-') !== false) {
 						$foundnegativecolor++;
 						$color = 'rgba(0,0,0,.0)'; // If $val is '-123'
 					} else {
 						$color = "#" . $tmp; // If $val is '123' or '#123'
 					}
+				} else {
+					$color = '#888888';
 				}
 				$this->stringtoshow .= "'" . $color . "'";
 				$i++;
@@ -1370,7 +1402,7 @@ class DolGraph
 					if ($i > 0) {
 						$this->stringtoshow .= ', ' . "\n";
 					}
-					if ($this->datacolor !== null) {
+					if ($this->datacolor !== null && isset($this->datacolor[$i])) {
 						$datacolor_item = $this->datacolor[$i];
 					} else {
 						$datacolor_item = null;
@@ -1487,15 +1519,19 @@ class DolGraph
 			$this->stringtoshow .= "}, \n";
 
 			// Hide the X or Y values
-			if ($this->hideYValues || $this->hideXValues) {
+			// Add constraint on precision of Y ticks (used for graphs showing a count of records)
+			$showyprecision = ($this->PrecisionY >= 0 && empty($this->hideYValues));
+			if ($this->hideYValues || $this->hideXValues || $showyprecision) {
 				$this->stringtoshow .= 'scales: { ';
 				if ($this->hideXValues) {
 					$this->stringtoshow .= 'x: { display: false }';
 				}
-				if ($this->hideYValues && $this->hideXValues) {
+				if (($this->hideYValues || $showyprecision) && $this->hideXValues) {
 					$this->stringtoshow .= ', ';
 				}
-				if ($this->hideYValues) {
+				if ($showyprecision) {
+					$this->stringtoshow .= 'y: { ticks: { precision: ' . ((int) $this->PrecisionY) . ' } }';
+				} elseif ($this->hideYValues) {
 					$this->stringtoshow .= 'y: { display: false }';
 				}
 				$this->stringtoshow .= '}, ';
@@ -1645,6 +1681,9 @@ class DolGraph
 
 				$this->stringtoshow .= $this->mirrorGraphValues ? '[-' . $series[$i] . ',' . $series[$i] . ']' : $series[$i];
 				$this->stringtoshow .= ']';
+
+				//$this->stringtoshow .= ', barThickness: 15';
+
 				$this->stringtoshow .= '}' . "\n";
 
 				$i++;
@@ -1715,7 +1754,7 @@ class DolGraph
 			if (empty($conf->dol_optimize_smallscreen)) {
 				return ($defaultsize ? $defaultsize : 500);
 			} else {
-				return (empty($_SESSION['dol_screenwidth']) ? 280 : ($_SESSION['dol_screenwidth'] - 40));
+				return (empty($_SESSION['dol_screenwidth']) ? 280 : (int) ($_SESSION['dol_screenwidth'] - 40));
 			}
 		} elseif ($direction == 'height') {
 			return (empty($conf->dol_optimize_smallscreen) ? ($defaultsize ? $defaultsize : 220) : 200);

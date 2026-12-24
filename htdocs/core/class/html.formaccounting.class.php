@@ -73,7 +73,7 @@ class FormAccounting extends Form
 	/**
 	 * Return list of journals with label by nature
 	 *
-	 * @param	string		$selectid	Preselected journal code
+	 * @param	int|string	$selectid	Preselected journal rowid or code (depends on $select_in)
 	 * @param	string		$htmlname	Name of field in html form
 	 * @param	int<0,9>	$nature		Limit the list to a particular type of journals (1:various operations / 2:sale / 3:purchase / 4:bank / 9: has-new)
 	 * @param	int<0,1>	$showempty	Add an empty field
@@ -179,7 +179,7 @@ class FormAccounting extends Form
 			$sql = "SELECT rowid, code, label, nature, entity, active";
 			$sql .= " FROM ".$this->db->prefix()."accounting_journal";
 			$sql .= " WHERE active = 1";
-			$sql .= " AND entity = ".$conf->entity;
+			$sql .= " AND entity = ".((int) $conf->entity);
 			if ($nature && is_numeric($nature)) {
 				$sql .= " AND nature = ".((int) $nature);
 			}
@@ -197,21 +197,18 @@ class FormAccounting extends Form
 			$selected = array();
 			$langs->load('accountancy');
 			while ($obj = $this->db->fetch_object($resql)) {
-				$label = $langs->trans($obj->label);
-
-				$select_value_in = $obj->rowid;
-				$select_value_out = $obj->rowid;
-
-				// Try to guess if we have found default value
-				if ($select_in == 1) {
-					$select_value_in = $obj->code;
+				// Build the full text directly here
+				$translatedLabel = $langs->trans($obj->label);
+				if (empty($translatedLabel) || $translatedLabel === $obj->label) {
+					$translatedLabel = $obj->label; // fallback to the raw label
 				}
-				if ($select_out == 1) {
-					$select_value_out = $obj->code;
-				}
+				$label = $obj->code . ' - ' . $translatedLabel;
+
+				$select_value_in  = ($select_in  == 1 ? $obj->code : $obj->rowid);
+				$select_value_out = ($select_out == 1 ? $obj->code : $obj->rowid);
+
 				// Remember guy's we store in database llx_accounting_bookkeeping the code of accounting_journal and not the rowid
 				if (!empty($selectedIds) && in_array($select_value_in, $selectedIds)) {
-					//var_dump("Found ".$selectid." ".$select_value_in);
 					$selected[] = $select_value_out;
 				}
 				$options[$select_value_out] = $label;
@@ -223,7 +220,7 @@ class FormAccounting extends Form
 			}
 		}
 
-		$out .= Form::multiselectarray($htmlname, $options, $selected, $showempty, 0, $morecss, 0, 0, '', 'code_journal', '', ($disabledajaxcombo ? 0 : 1));
+		$out .= Form::multiselectarray($htmlname, $options, $selected, 0, 0, $morecss, 0, 0, '', 'code_journal', '', ($disabledajaxcombo ? 0 : 1));
 
 		return $out;
 	}
@@ -477,8 +474,34 @@ class FormAccounting extends Form
 			}
 		}
 
-		$out .= Form::selectarray($htmlname, $options, $selected, ($showempty ? (is_numeric($showempty) ? 1 : $showempty) : 0), 0, 0, '', 0, 0, 0, '', $morecss, 1);
 		$this->nbaccounts = count($options) - ($showempty == 2 ? 1 : 0);
+
+		// The preselected account may be disabled, so not in the list of active accounts. Add it anyway, so it is
+		// still selected and saving the form does not silently erase it (for example the accounting codes of a product).
+		if ($active === '1' && (string) $selectid !== '' && (string) $selectid !== '-1' && (string) $selectid !== '0' && !isset($options[$selected])) {
+			$sql = "SELECT aa.rowid, aa.account_number, aa.label, aa.labelshort";
+			$sql .= " FROM ".$this->db->prefix()."accounting_account as aa";
+			$sql .= " INNER JOIN ".$this->db->prefix()."accounting_system as asy ON aa.fk_pcg_version = asy.pcg_version";
+			$sql .= " AND asy.rowid = ".((int) getDolGlobalInt('CHARTOFACCOUNTS'));
+			$sql .= " WHERE aa.entity = ".((int) $conf->entity);
+			if ($select_in == 1) {
+				$sql .= " AND aa.account_number = '".$this->db->escape((string) $selectid)."'";
+			} else {
+				$sql .= " AND aa.rowid = ".((int) $selectid);
+			}
+			$resql = $this->db->query($sql);
+			if ($resql && ($obj = $this->db->fetch_object($resql))) {
+				$select_value_out = ($select_out == 1 ? $obj->account_number : $obj->rowid);
+				if (!isset($options[$select_value_out])) {
+					$labeltoshow = (empty($obj->labelshort) ? $obj->label : $obj->labelshort);
+					$label = dol_trunc(length_accountg($obj->account_number).' - '.$labeltoshow, getDolGlobalInt('ACCOUNTING_LENGTH_DESCRIPTION_ACCOUNT', 50));
+					$options[$select_value_out] = $label.' ('.$langs->trans("Disabled").')';
+				}
+				$selected = $select_value_out;
+			}
+		}
+
+		$out .= Form::selectarray($htmlname, $options, $selected, ($showempty ? (is_numeric($showempty) ? 1 : $showempty) : 0), 0, 0, '', 0, 0, 0, '', $morecss, 1);
 
 		return $out;
 	}
@@ -634,9 +657,9 @@ class FormAccounting extends Form
 		if (!empty($conf->use_javascript_ajax) && !empty($labelhtmlname)) {
 			$out .= '<script nonce="'.getNonce().'">
 		        jQuery(document).ready(() => {
-		            $("#'.dol_escape_js($htmlname).'").on("select2:select", function(e) {
+		            $(\'#'.dol_escape_js($htmlname).'\').on("select2:select", function(e) {
 		                var match = /\(([^)]+)\)/.exec(e.params.data.text);
-		                if (match) { $("input[name=\"'.dol_escape_js($labelhtmlname).'\"]").val(match[1]); }
+		                if (match) { $(\'input[name="'.dol_escape_js($labelhtmlname).'"]\').val(match[1]); }
 		            });
 		        });
         	</script>';

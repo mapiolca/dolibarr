@@ -27,6 +27,7 @@
  */
 
 include_once DOL_DOCUMENT_ROOT.'/core/modules/DolibarrModules.class.php';
+include_once DOL_DOCUMENT_ROOT.'/core/lib/security2.lib.php';
 
 
 /**
@@ -80,6 +81,13 @@ class modMailing extends DolibarrModules
 				'Default value for field "Refuse bulk email" when creating a contact',
 				0,
 			],
+			[
+				"MAILING_EMAIL_UNSUBSCRIBE_KEY",
+				"chaine",
+				getRandomPassword(true),
+				"Security key used to hash the securitykey parameter of public emailing pages (must not be empty)",
+				0,
+			],
 		];
 
 		// Boxes
@@ -91,10 +99,10 @@ class modMailing extends DolibarrModules
 		$r = 0;
 
 		$r++;
-		$this->rights[$r][0] = 221; // id de la permission
-		$this->rights[$r][1] = 'Consulter les mailings'; // libelle de la permission
-		$this->rights[$r][2] = 'r'; // type de la permission (deprecated)
-		$this->rights[$r][3] = 0; // La permission est-elle une permission par default
+		$this->rights[$r][0] = 221; // Permission id (must not be already used)
+		$this->rights[$r][1] = 'Consulter les mailings'; // Permission label
+		$this->rights[$r][2] = 'r'; // Permission type (deprecated)
+		$this->rights[$r][3] = 0; // Permission by default for new user (0/1)
 		$this->rights[$r][4] = 'lire';
 
 		$r++;

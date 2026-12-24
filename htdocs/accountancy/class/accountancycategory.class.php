@@ -2,7 +2,8 @@
 /* Copyright (C) 2016       Jamal Elbaz             <jamelbaz@gmail.pro>
  * Copyright (C) 2016-2026	Alexandre Spangaro      <alexandre@inovea-conseil.com>
  * Copyright (C) 2018-2025  Frédéric France         <frederic.france@free.fr>
- * Copyright (C) 2024-2025  MDW                     <mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2024-2026	MDW                     <mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026		Michael Wallis          <mh.wallis@gmail.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -124,7 +125,12 @@ class AccountancyCategory // extends CommonObject
 	public $lines_display;
 
 	/**
-	 * @var mixed Sum debit credit
+	 * @var array<string,array<array{id:int,account_number:string,account_label:string}>> Active accounts of a chart of accounts, per chart
+	 */
+	private $chartaccountscache = array();
+
+	/**
+	 * @var float Sum debit credit
 	 */
 	public $sdc;
 
@@ -215,8 +221,8 @@ class AccountancyCategory // extends CommonObject
 		$sql .= " ".(!isset($this->code) ? "NULL" : "'".$this->db->escape($this->code)."'").",";
 		$sql .= " ".(!isset($this->label) ? 'NULL' : "'".$this->db->escape($this->label)."'").",";
 		$sql .= " ".(!isset($this->range_account) ? 'NULL' : "'".$this->db->escape($this->range_account)."'").",";
-		$sql .= " ".(!isset($this->sens) ? 'NULL' : "'".$this->db->escape((string) $this->sens)."'").",";
-		$sql .= " ".(!isset($this->category_type) ? 'NULL' : "'".$this->db->escape((string) $this->category_type)."'").",";
+		$sql .= " ".(!isset($this->sens) ? "NULL" : ((int) $this->sens)).",";
+		$sql .= " ".(!isset($this->category_type) ? "NULL" : ((int) $this->category_type)).",";
 		$sql .= " ".(!isset($this->formula) ? 'NULL' : "'".$this->db->escape($this->formula)."'").",";
 		$sql .= " ".(!isset($this->position) ? 'NULL' : ((int) $this->position)).",";
 		$sql .= " ".(!isset($this->fk_country) ? 'NULL' : ((int) $this->fk_country)).",";
@@ -444,7 +450,7 @@ class AccountancyCategory // extends CommonObject
 		$sql .= " FROM ".$this->db->prefix()."accounting_account as t";
 		$sql .= " INNER JOIN ".MAIN_DB_PREFIX."accounting_system as asy ON t.fk_pcg_version = asy.pcg_version AND asy.rowid = ".((int) $pcgver);
 		$sql .= " WHERE t.fk_accounting_category = ".((int) $id);
-		$sql .= " AND t.entity = ".$conf->entity;
+		$sql .= " AND t.entity = ".((int) $conf->entity);
 
 		$this->lines_display = array();
 
@@ -483,7 +489,7 @@ class AccountancyCategory // extends CommonObject
 		$sql .= " WHERE (aa.fk_accounting_category <> ".((int) $id)." OR aa.fk_accounting_category IS NULL)";
 		$sql .= " AND asy.rowid = ".((int) getDolGlobalInt('CHARTOFACCOUNTS'));
 		$sql .= " AND aa.active = 1";
-		$sql .= " AND aa.entity = ".$conf->entity;
+		$sql .= " AND aa.entity = ".((int) $conf->entity);
 		$sql .= " GROUP BY aa.account_number, aa.label";
 		$sql .= " ORDER BY aa.account_number, aa.label";
 
@@ -529,7 +535,7 @@ class AccountancyCategory // extends CommonObject
 		$sql .= " INNER JOIN ".$this->db->prefix()."accounting_system as asy ON aa.fk_pcg_version = asy.pcg_version";
 		$sql .= " AND asy.rowid = ".((int) getDolGlobalInt('CHARTOFACCOUNTS'));
 		$sql .= " AND aa.active = 1";
-		$sql .= " AND aa.entity = ".$conf->entity;
+		$sql .= " AND aa.entity = ".((int) $conf->entity);
 		$sql .= " ORDER BY LENGTH(aa.account_number) DESC;"; // LENGTH is ok with mysql and postgresql
 
 		$this->db->begin();
@@ -623,7 +629,7 @@ class AccountancyCategory // extends CommonObject
 	/**
 	 * Function to set the property ->sdc (and ->sdcperaccount) that is the result of an accounting account from the ledger with a direction and a period
 	 *
-	 * @param int|array<?string>	$cpt 	Accounting account or array of accounting account
+	 * @param string|int|array<?string>	$cpt 	Accounting account or array of accounting account
 	 * @param int 		$date_start			Date start
 	 * @param int	 	$date_end			Date end
 	 * @param int<0,1>	$sens 				Sens of the account:  0: credit - debit (use this by default), 1: debit - credit
@@ -695,7 +701,7 @@ class AccountancyCategory // extends CommonObject
 							$this->sdc = $obj->credit - $obj->debit;
 						}
 						if (is_array($cpt)) {
-							$this->sdcperaccount[$obj->accountancy_account] = $this->sdc;
+							$this->sdcperaccount[(string) $obj->accountancy_account] = $this->sdc;
 						}
 					}
 					$i++;
@@ -734,10 +740,10 @@ class AccountancyCategory // extends CommonObject
 		$sql .= " WHERE t.fk_accounting_category IN (SELECT c.rowid";
 		$sql .= " FROM ".$this->db->prefix().$this->table_element." as c";
 		$sql .= " WHERE c.active = 1";
-		$sql .= " AND c.entity = ".$conf->entity;
+		$sql .= " AND c.entity = ".((int) $conf->entity);
 		$sql .= " AND (c.fk_country = ".((int) $mysoc->country_id)." OR c.fk_country = 0)";
 		$sql .= " AND cat.rowid = t.fk_accounting_category";
-		$sql .= " AND t.entity = ".$conf->entity;
+		$sql .= " AND t.entity = ".((int) $conf->entity);
 		if ($catid > 0) {
 			$sql .= " AND cat.rowid = ".((int) $catid);
 		}
@@ -796,7 +802,7 @@ class AccountancyCategory // extends CommonObject
 		$sql .= " FROM ".$this->db->prefix().$this->table_element." as c";
 		$sql .= " WHERE c.active = " . (int) $active;
 		$sql .= " AND c.fk_report=".((int) $id_report);
-		$sql .= " AND c.entity = ".$conf->entity;
+		$sql .= " AND c.entity = ".((int) $conf->entity);
 		if ($categorytype >= 0) {
 			$sql .= " AND c.category_type = 1";
 		}
@@ -840,12 +846,14 @@ class AccountancyCategory // extends CommonObject
 	/**
 	 * Get all accounting account of a given custom group (or a list of custom groups).
 	 * You must choose between first parameter (personalized group) or the second (free criteria filter)
+	 * When ACCOUNTING_GROUP_RANGE_AS_RULE is on (default) and the group of $cat_id has an account range that is a list
+	 * of prefixes, the accounts of the group are the accounts in that range, see getCptsCatByRange().
 	 *
 	 * @param 	int 		$cat_id 						Id if personalized accounting group/category
 	 * @param 	string 		$sanitizedpredefinedgroupwhere 	Sql criteria filter to select accounting accounts. This value must be sanitized and not come from an input of a user.
 	 * 														Example: "pcg_type = 'EXPENSE' AND fk_pcg_version = 'xx'"
 	 * 														Example: "fk_accounting_category = 99"
-	 * @return	never|array<array{id:int,account_number:string,account_label:string}>|int<-1,-1>		Array of accounting accounts or -1 if error
+	 * @return	never|array<array{id:int,account_number:string,account_label:string,by_range?:int}>|int<-1,-1>		Array of accounting accounts or -1 if error
 	 * @see getCats(), getCatsCpts()
 	 */
 	public function getCptsCat($cat_id, $sanitizedpredefinedgroupwhere = '')
@@ -864,11 +872,28 @@ class AccountancyCategory // extends CommonObject
 			$pcgvercode = $pcgverid;
 		}
 
-		if (!empty($cat_id)) {
+		if (!empty($cat_id) && getDolGlobalInt('ACCOUNTING_GROUP_RANGE_AS_RULE', 1)) {
+			$byrange = $this->getCptsCatByRange((int) $cat_id, (string) $pcgvercode);
+			if (is_array($byrange) || $byrange < 0) {
+				return $byrange;
+			}
+		}
+
+		if (!empty($cat_id) && getDolGlobalInt('ACCOUNTING_ENABLE_MULTI_REPORT')) {
+			// Multi report system: accounts of a group are into table accounting_category_account
+			$sql = "SELECT t.rowid, t.account_number, t.label as account_label";
+			$sql .= " FROM ".$this->db->prefix()."accounting_account as t";
+			$sql .= " INNER JOIN ".$this->db->prefix()."accounting_category_account as aca ON aca.fk_accounting_account = t.rowid";
+			$sql .= " WHERE aca.fk_accounting_category = ".((int) $cat_id);
+			$sql .= " AND t.entity = ".((int) $conf->entity);
+			$sql .= " AND t.active = 1";
+			$sql .= " AND t.fk_pcg_version = '".$this->db->escape($pcgvercode)."'";
+			$sql .= " ORDER BY t.account_number";
+		} elseif (!empty($cat_id)) {
 			$sql = "SELECT t.rowid, t.account_number, t.label as account_label";
 			$sql .= " FROM ".$this->db->prefix()."accounting_account as t";
 			$sql .= " WHERE t.fk_accounting_category = ".((int) $cat_id);
-			$sql .= " AND t.entity = ".$conf->entity;
+			$sql .= " AND t.entity = ".((int) $conf->entity);
 			$sql .= " AND t.active = 1";
 			$sql .= " AND t.fk_pcg_version = '".$this->db->escape($pcgvercode)."'";
 			$sql .= " ORDER BY t.account_number";
@@ -876,7 +901,7 @@ class AccountancyCategory // extends CommonObject
 			$sql = "SELECT t.rowid, t.account_number, t.label as account_label";
 			$sql .= " FROM ".$this->db->prefix()."accounting_account as t";
 			$sql .= " WHERE ".$sanitizedpredefinedgroupwhere;
-			$sql .= " AND t.entity = ".$conf->entity;
+			$sql .= " AND t.entity = ".((int) $conf->entity);
 			$sql .= ' AND t.active = 1';
 			$sql .= " AND t.fk_pcg_version = '".$this->db->escape($pcgvercode)."'";
 			$sql .= " ORDER BY t.account_number";
@@ -905,6 +930,117 @@ class AccountancyCategory // extends CommonObject
 
 			return -1;
 		}
+	}
+
+	/**
+	 * Get the accounting accounts of a custom group from its account range.
+	 *
+	 * The accounts of the group are the active accounts of the chart whose number is in the range, whatever the custom
+	 * group set on the account. It does not depend on the other groups: an account in the ranges of two groups of a report
+	 * is in both (the report warns about it).
+	 *
+	 * @param	int		$cat_id			Id of the custom group
+	 * @param	string	$pcgvercode		Code of the chart of accounts
+	 * @return	array<array{id:int,account_number:string,account_label:string,by_range:int}>|int<-1,0>	Accounts, 0 if the group has no valid range (accounts are then those set on the account), -1 if error
+	 * @see isValidAccountRange(), isAccountInRange()
+	 */
+	public function getCptsCatByRange($cat_id, $pcgvercode)
+	{
+		global $conf;
+
+		$sql = "SELECT range_account, category_type FROM ".$this->db->prefix().$this->table_element." WHERE rowid = ".((int) $cat_id);
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			$this->error = "Error ".$this->db->lasterror();
+			return -1;
+		}
+		$obj = $this->db->fetch_object($resql);
+		if (!$obj || !empty($obj->category_type) || !self::isValidAccountRange((string) $obj->range_account)) {
+			return 0;
+		}
+		$range = (string) $obj->range_account;
+
+		if (!isset($this->chartaccountscache[$pcgvercode])) {
+			$this->chartaccountscache[$pcgvercode] = array();
+			$sql = "SELECT t.rowid, t.account_number, t.label as account_label";
+			$sql .= " FROM ".$this->db->prefix()."accounting_account as t";
+			$sql .= " WHERE t.entity = ".((int) $conf->entity);
+			$sql .= " AND t.active = 1";
+			$sql .= " AND t.fk_pcg_version = '".$this->db->escape($pcgvercode)."'";
+			$sql .= " ORDER BY t.account_number";
+			$resql = $this->db->query($sql);
+			if (!$resql) {
+				$this->error = "Error ".$this->db->lasterror();
+				return -1;
+			}
+			while ($obj = $this->db->fetch_object($resql)) {
+				$this->chartaccountscache[$pcgvercode][] = array(
+					'id' => (int) $obj->rowid,
+					'account_number' => (string) $obj->account_number,
+					'account_label' => (string) $obj->account_label,
+				);
+			}
+		}
+
+		$data = array();
+		foreach ($this->chartaccountscache[$pcgvercode] as $account) {
+			if (self::isAccountInRange($range, $account['account_number'])) {
+				$account['by_range'] = 1;
+				$data[] = $account;
+			}
+		}
+		return $data;
+	}
+
+	/**
+	 * Is an account range of a custom group a valid range, that selects accounts?
+	 *
+	 * A valid range is a list of account number prefixes separated by commas, each one optionally starting
+	 * with ! to leave it out, and with at least one prefix that is not left out. Trailing x are ignored
+	 * ("7xxxxx" is the prefix "7"). Example: "4,!4900". Any other text (like "Example: 7xxxxx" or
+	 * "6000-6099") is only a comment.
+	 *
+	 * @param	string	$range	Account range of the group (field range_account)
+	 * @return	bool			True if it is a valid range
+	 */
+	public static function isValidAccountRange($range)
+	{
+		$hasinclude = false;
+		foreach (explode(',', $range) as $item) {
+			$item = trim($item);
+			if (!preg_match('/^(!?)([0-9A-Za-z]*[0-9][0-9A-Za-z]*)$/', $item, $reg)) {
+				return false;
+			}
+			if ($reg[1] === '') {
+				$hasinclude = true;
+			}
+		}
+		return $hasinclude;
+	}
+
+	/**
+	 * Is an account number in an account range?
+	 *
+	 * @param	string	$range		A valid account range (see isValidAccountRange()), example "4,!4900"
+	 * @param	string	$number		Account number
+	 * @return	bool				True if the number starts with a prefix of the range, and with none of the left out prefixes
+	 */
+	public static function isAccountInRange($range, $number)
+	{
+		$found = false;
+		foreach (explode(',', $range) as $item) {
+			$item = trim($item);
+			$exclude = (substr($item, 0, 1) === '!');
+			$prefix = rtrim($exclude ? substr($item, 1) : $item, 'xX');
+			if ($prefix === '' || strpos($number, $prefix) !== 0) {
+				continue;
+			}
+			if ($exclude) {
+				return false;
+			}
+			$found = true;
+		}
+		return $found;
 	}
 
 
@@ -989,7 +1125,7 @@ class AccountancyCategory // extends CommonObject
 		$sql .= " FROM ".MAIN_DB_PREFIX."accounting_category_account as aca";
 		$sql .= " INNER JOIN ".MAIN_DB_PREFIX."accounting_account as aa ON aa.rowid = aca.fk_accounting_account";
 		$sql .= " WHERE aca.fk_accounting_category = ".((int) $this->id);
-		$sql .= " AND aa.entity = ".$conf->entity;
+		$sql .= " AND aa.entity = ".((int) $conf->entity);
 		$sql .= " ORDER BY aa.account_number ASC";
 
 		dol_syslog(get_class($this)."::getAccountsForCategory", LOG_DEBUG);
@@ -1033,7 +1169,7 @@ class AccountancyCategory // extends CommonObject
 		$sql .= " FROM ".MAIN_DB_PREFIX."accounting_category_account as aca";
 		$sql .= " INNER JOIN ".MAIN_DB_PREFIX."c_accounting_category as ac ON ac.rowid = aca.fk_accounting_category";
 		$sql .= " WHERE aca.fk_accounting_account = ".((int) $fkAccountingAccount);
-		$sql .= " AND ac.entity = ".$conf->entity;
+		$sql .= " AND ac.entity = ".((int) $conf->entity);
 		$sql .= " ORDER BY ac.position ASC";
 
 		dol_syslog(get_class($this)."::getCategoriesForAccount", LOG_DEBUG);
@@ -1109,7 +1245,7 @@ class AccountancyCategory // extends CommonObject
 		$sql .= "   FROM ".MAIN_DB_PREFIX."accounting_category_account";
 		$sql .= "   WHERE fk_accounting_category = ".((int) $this->id);
 		$sql .= " )";
-		$sql .= " AND aa.entity = ".$conf->entity;
+		$sql .= " AND aa.entity = ".((int) $conf->entity);
 		$sql .= " AND aa.active = 1";
 		$sql .= " AND aa.fk_pcg_version = '".$this->db->escape($pcgvercode)."'";
 		$sql .= " ORDER BY aa.account_number ASC";

@@ -94,6 +94,7 @@ if (!empty($objectfield)) {
 }
 
 $objecttmp = null;
+$filter = '';
 if ($objectdesc) {
 	// Example of value for $objectdesc:
 	// Bom:bom/class/bom.class.php:0:t.status=1
@@ -108,11 +109,24 @@ if ($objectdesc) {
 	$InfoFieldList[3] = preg_replace('/:\w*$/', '', $vartmp);    // take the filter field
 
 	$classname = $InfoFieldList[0];
-	$classpath = dol_sanitizePathName($InfoFieldList[1]);
+	$classpath = '';
+	if (!empty($InfoFieldList[1])) {
+		$classpath = dol_sanitizePathName($InfoFieldList[1]);
+	}
 
 	//$addcreatebuttonornot = empty($InfoFieldList[2]) ? 0 : $InfoFieldList[2];
 	$filter = empty($InfoFieldList[3]) ? '' : $InfoFieldList[3];
 	$sortfield = empty($InfoFieldList[4]) ? '' : $InfoFieldList[4];
+
+	// When objectdesc comes from the client, a filter or sort field is accepted only if signed by selectForForms(),
+	// to avoid using them as an oracle to guess the value of a field the user is not allowed to read (salary, ...)
+	if (empty($objectfield) && ($filter !== '' || $sortfield !== '')) {
+		$objectdeschash = GETPOST('objectdeschash', 'aZ09');
+		$objectdeschashexpected = hash_hmac('sha256', 'selectobject'.$objectdesc, $conf->file->instance_unique_id);
+		if (empty($conf->file->instance_unique_id) || !hash_equals($objectdeschashexpected, $objectdeschash)) {
+			httponly_accessforbidden('Bad value for param objectdesc. A filter or a sort field was provided without a valid signature.');
+		}
+	}
 
 	// Load object according to $id and $element
 	$objecttmp = fetchObjectByElement(0, strtolower($InfoFieldList[0]));
@@ -132,7 +146,7 @@ $sharedentities = getEntity(strtolower($objecttmp->element));
 
 $filter = str_replace(
 	array('__ENTITY__', '__SHARED_ENTITIES__', '__USER_ID__', '$ID$'),
-	array($conf->entity, $sharedentities, $user->id, $id),
+	array((string) $conf->entity, $sharedentities, (string) $user->id, (string) $id),
 	$filter
 );
 

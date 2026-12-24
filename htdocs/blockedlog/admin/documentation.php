@@ -76,7 +76,7 @@ $formcompany = new FormCompany($db);
 $block_static = new BlockedLog($db);
 $block_static->loadTrackedEvents();
 
-if ($withtab) {
+if ($withtab && !userIsTaxAuditor()) {
 	$title = $langs->trans("ModuleSetup").' '.$langs->trans('BlockedLog');
 } else {
 	$title = $langs->trans("BrowseBlockedLog");
@@ -86,7 +86,7 @@ $help_url="EN:Module_Unalterable_Archives_-_Logs|FR:Module_Archives_-_Logs_Inalt
 
 llxHeader('', $title, $help_url, '', 0, 0, '', '', '', 'mod-blockedlog page-admin_blockedlog');
 
-if ($withtab) {
+if ($withtab && !userIsTaxAuditor()) {
 	$linkback = '<a href="'.dolBuildUrl($backtopage ? $backtopage : DOL_URL_ROOT.'/admin/modules.php', ['restore_lastsearch_values' => 1]).'">'.img_picto($langs->trans("BackToModuleList"), 'back', 'class="pictofixedwidth"').'<span class="hideonsmartphone">'.$langs->trans("BackToModuleList").'</span></a>';
 } else {
 	$linkback='';
@@ -113,7 +113,14 @@ if ($withtab) {
 }
 
 if (!userIsTaxAuditor()) {
-	print '<span class="opacitymedium">'.$langs->trans("BlockedLogDesc")."</span><br>\n";
+	print '<div class="justify">';
+	print '<span class="opacitymedium">';
+	print $langs->trans("BlockedLogDesc")."<br>\n";
+	print $langs->trans("FilesIntegrityDesc").': ';
+	print '</span>';
+	print '<a href="'.DOL_URL_ROOT.'/blockedlog/admin/filecheck.php">'.img_picto('', 'url', 'class="pictofixedwidth"').$langs->trans("FileCheck").'</a>';
+	print '<br>';
+	print "</div>\n";
 }
 
 // Version
@@ -123,19 +130,7 @@ $versionbadge = '<span class="badge-text badge-secondary">'.getBlockedLogVersion
 // Special additional message for FR only
 $infotoshow = '';
 if ($mysoc->country_code == 'FR') {
-	$islne = isALNEQualifiedVersion(1, 1);
-	if ($islne) {
-		if (preg_match('/\-/', getBlockedLogVersionToShow())) {
-			// This is an alpha or beta version
-			$infotoshow = $langs->trans("LNECandidateVersionForCertificationFR", $versionbadge);
-		} else {
-			$infotoshow = $langs->trans("LNECertifiedVersionFR", $versionbadge);
-		}
-	} else {
-		$infotoshow = $langs->trans("NotCertifiedVersionFR", $versionbadge);
-	}
-
-	$infotoshow .= ' - <a href="'.DOL_URL_ROOT.'/blockedlog/admin/filecheck.php">'.img_picto('', 'url', 'class="pictofixedwidth"').$langs->trans("FileCheck").'</a>';
+	$infotoshow = $langs->trans("NotCertifiedVersionNeedStatementFR", $versionbadge);
 }
 
 // Show generic message (for countries that need registration) to explain we need registration to collect data and why
@@ -180,7 +175,7 @@ if (in_array($mysoc->country_code, array('FR')) && !userIsTaxAuditor()) {
 		print info_admin($htmltext, 0, 0, 'info');
 
 		// Show remind on good practices related to archives
-		$htmltext = $langs->trans("UnalterableLogTool1FR").'<br>';
+		$htmltext = $langs->trans("UnalterableLogTool1FR", $langs->transnoentitiesnoconv("Archives")).'<br>';
 		print info_admin($htmltext, 0, 0, 'warning');
 	}
 }
@@ -192,6 +187,9 @@ print '<center><br>';
 print $langs->trans("YouMayFindDocumentOn").'<br>';
 print '<br>';
 print img_picto('', 'url').' <a href="https://www.dolibarr.org/certifications-lf" target="_blank">https://www.dolibarr.org/certifications-lf</a>';
+if ($mysoc->country_code == 'FR') {
+	print '<br><br><span class="opacitymedium">'.$langs->trans("ApplicationUpdateResponsibilityFR").'</span>';
+}
 print '<center>';
 
 

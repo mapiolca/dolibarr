@@ -1,6 +1,6 @@
 <?php
 /* Copyright (C) 2013-2016	Jean-François FERRY		<jfefe@aternatik.fr>
- * Copyright (C) 2024-2025	MDW						<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2024       Frédéric France         <frederic.france@free.fr>
  *
  * This program is free software; you can redistribute it and/or modify
@@ -155,7 +155,7 @@ if ($action == "view_ticketlist") {
 		$ret = $object->fetch(0, '', $track_id);
 
 		if ($ret && $object->id > 0) {
-			// vérifie si l'adresse email est bien dans les contacts du ticket
+			// checks if the email address is in the ticket contacts
 			$contacts = $object->liste_contact(-1, 'external');
 			foreach ($contacts as $contact) {
 				if (strtolower($contact['email']) == $email) {
@@ -278,6 +278,9 @@ if ($action == "view_ticketlist") {
 
 		// Extra fields
 		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_array_fields.tpl.php';
+		// Add hook to complete $arrayfield
+		$parameters = array('arrayfields' => &$arrayfields);
+		$reshook = $hookmanager->executeHooks('completeArrayFields', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
 
 		if (!empty($search_subject)) {
 			$filter['t.subject'] = $search_subject;
@@ -314,7 +317,7 @@ if ($action == "view_ticketlist") {
 			$param .= '&search_fk_status='.urlencode($search_fk_status);
 		}
 		if (isset($search_fk_status) && $search_fk_status == 'non_closed') {
-			$filter['t.fk_statut'] = array(0, 1, 3, 4, 5, 6);
+			$filter['t.fk_statut'] = array(Ticket::STATUS_NOT_READ, Ticket::STATUS_READ, Ticket::STATUS_ASSIGNED, Ticket::STATUS_IN_PROGRESS, Ticket::STATUS_NEED_MORE_INFO, Ticket::STATUS_WAITING);
 			$param .= '&search_fk_statut=openall';
 		}
 
@@ -381,7 +384,8 @@ if ($action == "view_ticketlist") {
 		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."user as ua ON ua.rowid = t.fk_user_assign";
 		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."element_contact as ec ON ec.element_id = t.rowid";
 		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."c_type_contact as tc ON ec.fk_c_type_contact = tc.rowid";
-		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."socpeople sp ON ec.fk_socpeople = sp.rowid";
+		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."socpeople sp ON ec.fk_socpeople = sp.rowid"; // email found in an external contact
+		// Add fields for extrafields
 		if (isset($extrafields->attributes[$object->table_element]['label']) && is_array($extrafields->attributes[$object->table_element]['label']) && count($extrafields->attributes[$object->table_element]['label'])) {
 			$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."ticket_extrafields as ef on (t.rowid = ef.fk_object)";
 		}
@@ -395,7 +399,7 @@ if ($action == "view_ticketlist") {
 		// Manage filter
 		if (!empty($filter)) {
 			foreach ($filter as $key => $value) {
-				if (strpos($key, 'date')) { // To allow $filter['YEAR(s.dated)']=>$year
+				if (strpos($key, 'date')) { // Allows filtering by date fields like $filter['YEAR(s.dated)']=>$year
 					$sql .= " AND ".$db->sanitize($key)." = '".$db->escape($value)."'";
 				} elseif (($key == 't.fk_user_assign') || ($key == 't.type_code') || ($key == 't.category_code') || ($key == 't.severity_code')) {
 					$sql .= " AND ".$db->sanitize($key)." = '".$db->escape($value)."'";
@@ -408,9 +412,9 @@ if ($action == "view_ticketlist") {
 				} else {
 					$sql .= " AND ".$db->sanitize($key)." LIKE '%".$db->escape($value)."%'";
 				}
-			}
+			} // End of filter loop
 		}
-		//$sql .= " GROUP BY t.track_id";
+		// $sql .= " GROUP BY t.track_id";
 		$sql .= $db->order($sortfield, $sortorder);
 
 		$resql = $db->query($sql);
@@ -589,22 +593,22 @@ if ($action == "view_ticketlist") {
 
 					// Date ticket
 					if (!empty($arrayfields['t.datec']['checked'])) {
-						print '<td>';
-						print dol_print_date($db->jdate($obj->datec), 'dayhour', 'tzuserrel');
+						print '<td class="celldateheight">';
+						print dolPrintDates($db->jdate($obj->datec));
 						print '</td>';
 					}
 
 					// Date read
 					if (!empty($arrayfields['t.date_read']['checked'])) {
-						print '<td>';
-						print dol_print_date($db->jdate($obj->date_read), 'dayhour', 'tzuserrel');
+						print '<td class="celldateheight">';
+						print dolPrintDates($db->jdate($obj->date_read));
 						print '</td>';
 					}
 
 					// Date close
 					if (!empty($arrayfields['t.date_close']['checked'])) {
-						print '<td>';
-						print dol_print_date($db->jdate($obj->date_close), 'dayhour', 'tzuserrel');
+						print '<td class="celldateheight">';
+						print dolPrintDates($db->jdate($obj->date_close));
 						print '</td>';
 					}
 
@@ -613,7 +617,7 @@ if ($action == "view_ticketlist") {
 						print '<td class="nowraponall">';
 						print '<a rel="nofollow" href="javascript:viewticket(\''.dol_escape_js($obj->track_id).'\',\''.dol_escape_js($_SESSION['email_customer']).'\');">';
 						print img_picto('', 'ticket', 'class="paddingrightonly"');
-						print $obj->ref;
+						print dol_escape_htmltag($obj->ref);
 						print '</a>';
 						print '</td>';
 					}
@@ -622,7 +626,7 @@ if ($action == "view_ticketlist") {
 					if (!empty($arrayfields['t.subject']['checked'])) {
 						print '<td>';
 						print '<a rel="nofollow" href="javascript:viewticket(\''.dol_escape_js($obj->track_id).'\',\''.dol_escape_js($_SESSION['email_customer']).'\');">';
-						print $obj->subject;
+						print dol_escape_htmltag($obj->subject);
 						print '</a>';
 						print '</td>';
 					}
@@ -630,21 +634,21 @@ if ($action == "view_ticketlist") {
 					// Type
 					if (!empty($arrayfields['type.code']['checked'])) {
 						print '<td>';
-						print $obj->type_label;
+						print dol_escape_htmltag($obj->type_label);
 						print '</td>';
 					}
 
 					// Category
 					if (!empty($arrayfields['category.code']['checked'])) {
 						print '<td>';
-						print $obj->category_label;
+						print dol_escape_htmltag($obj->category_label);
 						print '</td>';
 					}
 
 					// Severity
 					if (!empty($arrayfields['severity.code']['checked'])) {
 						print '<td>';
-						print $obj->severity_label;
+						print dol_escape_htmltag($obj->severity_label);
 						print '</td>';
 					}
 
@@ -684,7 +688,7 @@ if ($action == "view_ticketlist") {
 					}
 
 					if (!empty($arrayfields['t.tms']['checked'])) {
-						print '<td>'.dol_print_date($db->jdate($obj->tms), 'dayhour').'</td>';
+						print '<td class="celldateheight">'.dolPrintDates($db->jdate($obj->tms)).'</td>';
 					}
 
 					// Extra fields

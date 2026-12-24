@@ -1,6 +1,7 @@
 <?php
 /* Copyright (C) 2023		Laurent Destailleur			<eldy@users.sourceforge.net>
  * Copyright (C) 2026		John BOTELLA
+ * Copyright (C) 2026		Nick Fragoulis
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -86,15 +87,21 @@ class ActionsQuickMemo extends CommonHookActions
 	 */
 	public function llxFooter($parameters, &$object, &$action, $hookmanager)
 	{
+		if (!isModEnabled('quickmemo')) {
+			return 0;
+		}
 
 		$context = Memo::getMemoContext($parameters['context']??'');
-		if (empty($context)) { return 0; }
+		if (empty($context)) {
+			return 0;
+		}
 
 		$jsConfVars = [
 			'context' => $context,
 		];
 
-		if (!empty($object) && is_object($object) && isset($object->element)) {
+		// Memos of list and index pages are not linked to the object of the page
+		if (!array_key_exists($context, Memo::getListIndexContexts()) && !empty($object) && is_object($object) && isset($object->element)) {
 			$jsConfVars = array_merge([
 				'archivesUrlParams' => '&search_fk_element='. (int) $object->id .'&search_element_type='.$object->element,
 				'elementId' => (int) $object->id,
@@ -119,6 +126,9 @@ class ActionsQuickMemo extends CommonHookActions
 	 */
 	public function addMoreActionsButtons($parameters, &$object, &$action, $hookmanager)
 	{
+		if (!isModEnabled('quickmemo')) {
+			return 0;
+		}
 
 		if (empty($object) || !is_object($object) || !isset($object->element)) {
 			return 0;
@@ -128,7 +138,7 @@ class ActionsQuickMemo extends CommonHookActions
 			'archivesUrlParams' => '&search_fk_element='. (int) $object->id .'&search_element_type='.$object->element,
 			'elementId' => (int) $object->id,
 			'elementType' => $object->element,
-			'context' => Memo::getMemoContext($parameters['context']??''),
+			'context' => Memo::getMemoContext($parameters['context']??'', $object),
 		];
 
 		Memo::loadQuickMemoJsInterface($jsConfVars);

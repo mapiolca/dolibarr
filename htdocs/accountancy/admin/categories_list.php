@@ -3,6 +3,7 @@
  * Copyright (C) 2011-2026	Alexandre Spangaro			<alexandre@inovea-conseil.com>
  * Copyright (C) 2024-2026  Frédéric France				<frederic.france@free.fr>
  * Copyright (C) 2024-2026	MDW							<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026		Michael Wallis				<mh.wallis@gmail.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -32,6 +33,7 @@ require '../../main.inc.php';
  * @var DoliDB $db
  * @var HookManager $hookmanager
  * @var Translate $langs
+ * @var Societe $mysoc
  * @var User $user
  */
 
@@ -46,7 +48,7 @@ require_once DOL_DOCUMENT_ROOT.'/accountancy/class/accountancyreport.class.php';
 require_once DOL_DOCUMENT_ROOT.'/accountancy/class/accountancycategory.class.php';
 
 // Load translation files required by the page
-$langs->loadLangs(array("errors", "admin", "companies", "resource", "holiday", "accountancy", "hrm"));
+$langs->loadLangs(array("admin", "companies", "resource", "holiday", "accountancy", "hrm"));
 
 $action = GETPOST('action', 'aZ09') ? GETPOST('action', 'aZ09') : 'view';
 $confirm = GETPOST('confirm', 'alpha');
@@ -81,6 +83,9 @@ $pageprev = $page - 1;
 $pagenext = $page + 1;
 
 $search_country_id = GETPOST('search_country_id', 'int');
+if (!GETPOSTISSET('search_country_id')) {
+	$search_country_id = $mysoc->country_id;	// Default filter on the country of the company
+}
 
 // Report filter (Multi report)
 $search_report = GETPOSTINT('search_report');
@@ -148,6 +153,9 @@ $tabcond[32] = isModEnabled('accounting');
 // List of help for fields
 $tabhelp = array();
 $tabhelp[32] = array('code' => $langs->trans("EnterAnyCode"), 'category_type' => $langs->trans("SetToYesIfGroupIsComputationOfOtherGroups"), 'formula' => $langs->trans("EnterCalculationRuleIfPreviousFieldIsYes"));
+if (getDolGlobalInt('ACCOUNTING_GROUP_RANGE_AS_RULE', 1)) {
+	$tabhelp[32]['range_account'] = $langs->trans("AccountRangeHelp");
+}
 
 // List of check for fields (NOT USED YET)
 $tabfieldcheck = array();
@@ -256,12 +264,16 @@ if (GETPOST('actionadd', 'alpha') || GETPOST('actionmodify', 'alpha')) {
 			$sql .= $db->sanitize($tabrowid[$id]).",";
 		}
 		$sql .= $db->sanitize($tabfieldinsert[$id]);
-		$sql .= ",active)";
+		$sql .= ",active";
+		if (getDolGlobalInt('ACCOUNTING_ENABLE_MULTI_REPORT')) {
+			$sql .= ",fk_report";	// The group is created into the report currently selected
+		}
+		$sql .= ")";
 		$sql .= " VALUES(";
 
 		// List of values
 		if ($tabrowid[$id] && !in_array($tabrowid[$id], $listfieldinsert)) {
-			$sql .= $newid.",";
+			$sql .= ((int) $newid).",";
 		}
 		$i = 0;
 		foreach ($listfieldinsert as $f => $value) {
@@ -278,7 +290,11 @@ if (GETPOST('actionadd', 'alpha') || GETPOST('actionmodify', 'alpha')) {
 			}
 			$i++;
 		}
-		$sql .= ",1)";
+		$sql .= ",1";
+		if (getDolGlobalInt('ACCOUNTING_ENABLE_MULTI_REPORT')) {
+			$sql .= ",".((int) max(1, $search_report));
+		}
+		$sql .= ")";
 
 		dol_syslog("actionadd", LOG_DEBUG);
 		$result = $db->query($sql);
@@ -287,6 +303,7 @@ if (GETPOST('actionadd', 'alpha') || GETPOST('actionmodify', 'alpha')) {
 			$_POST = array('id' => $id); // Clean $_POST array, we keep only
 		} else {
 			if ($db->errno() == 'DB_ERROR_RECORD_ALREADY_EXISTS') {
+				$langs->load('errors');
 				setEventMessages($langs->transnoentities("ErrorRecordAlreadyExists"), null, 'errors');
 			} else {
 				dol_print_error($db);
@@ -517,7 +534,7 @@ if (getDolGlobalInt('ACCOUNTING_ENABLE_MULTI_REPORT')) {
 
 // Confirmation of the deletion of the line
 if ($action == 'delete') {
-	print $form->formconfirm($_SERVER["PHP_SELF"].'?'.($page ? 'page='.$page.'&' : '').'sortfield='.$sortfield.'&sortorder='.$sortorder.'&rowid='.$rowid.'&code='.$code.'&id='.$id.($search_country_id > 0 ? '&search_country_id='.$search_country_id : ''), $langs->trans('DeleteLine'), $langs->trans('ConfirmDeleteLine'), 'confirm_delete', '', 0, 1);
+	print $form->formconfirm($_SERVER["PHP_SELF"].'?'.($page ? 'page='.$page.'&' : '').'sortfield='.$sortfield.'&sortorder='.$sortorder.'&rowid='.$rowid.'&code='.$code.'&id='.$id.'&search_country_id='.($search_country_id > 0 ? $search_country_id : -1), $langs->trans('DeleteLine'), $langs->trans('ConfirmDeleteLine'), 'confirm_delete', '', 0, 1);
 }
 
 // Complete search query with sorting criteria
@@ -558,6 +575,8 @@ $fieldlist = explode(',', $tabfield[$id]);
 $param = '&id='.$id;
 if ($search_country_id > 0) {
 	$param .= '&search_country_id='.urlencode((string) ($search_country_id));
+} else {
+	$param .= '&search_country_id=-1';	// To keep the "no country filter" choice instead of the default country
 }
 if (getDolGlobalInt('ACCOUNTING_ENABLE_MULTI_REPORT') && $search_report > 0) {
 	$param .= '&search_report='.urlencode((string) ($search_report));
@@ -590,7 +609,7 @@ if ($tabname[$id]) {
 	// Line for title
 	print '<tr class="liste_titre">';
 	// Action column
-	if (getDolGlobalString('MAIN_CHECKBOX_LEFT_COLUMN')) {
+	if ($conf->main_checkbox_left_column) {
 		print '<td></td>';
 	}
 	foreach ($fieldlist as $field => $value) {
@@ -632,11 +651,14 @@ if ($tabname[$id]) {
 			$valuetoshow = $langs->trans("Pcg_version");
 		}
 		if ($fieldlist[$field] == 'range_account') {
-			$valuetoshow = $langs->trans("Comment");
+			$valuetoshow = $langs->trans(getDolGlobalInt('ACCOUNTING_GROUP_RANGE_AS_RULE', 1) ? "AccountRange" : "Comment");
 			$class = 'width75';
 		}
 		if ($fieldlist[$field] == 'category_type') {
 			$valuetoshow = $langs->trans("Calculated");
+		}
+		if ($fieldlist[$field] == 'position') {
+			$class = 'right';
 		}
 
 		if ($valuetoshow != '') {
@@ -657,7 +679,7 @@ if ($tabname[$id]) {
 	print '</td>';
 	print '<td></td>';
 	// Action column
-	if (!getDolGlobalString('MAIN_CHECKBOX_LEFT_COLUMN')) {
+	if (!$conf->main_checkbox_left_column) {
 		print '<td></td>';
 	}
 	print '</tr>';
@@ -666,11 +688,12 @@ if ($tabname[$id]) {
 	print '<tr class="oddeven nodrag nodrop nohover">';
 
 	// Action column
-	if (getDolGlobalString('MAIN_CHECKBOX_LEFT_COLUMN')) {
+	if ($conf->main_checkbox_left_column) {
 		print '<td></td>';
 	}
 
 	$obj = new stdClass();
+	$obj->position = 0;	// Default value of position for a new group
 	// If data was already input, we define them in obj to populate input fields.
 	if (GETPOST('actionadd', 'alpha')) {
 		foreach ($fieldlist as $key => $val) {
@@ -695,16 +718,13 @@ if ($tabname[$id]) {
 	print '</td>';
 
 	// Action column
-	if (!getDolGlobalString('MAIN_CHECKBOX_LEFT_COLUMN')) {
+	if (!$conf->main_checkbox_left_column) {
 		print '<td></td>';
 	}
 
 	print "</tr>";
 
-	$colspan = count($fieldlist) + 3;
-	if ($id == 32) {
-		$colspan++;
-	}
+	$colspan = count($fieldlist) + 4;
 }
 
 print '</table>';
@@ -745,7 +765,7 @@ if ($resql) {
 	print '<tr class="liste_titre liste_titre_filter">';
 
 	// Action column
-	if (getDolGlobalString('MAIN_CHECKBOX_LEFT_COLUMN')) {
+	if ($conf->main_checkbox_left_column) {
 		print '<td class="liste_titre center">';
 		if ($filterfound) {
 			$searchpicto = $form->showFilterAndCheckAddButtons(0);
@@ -776,7 +796,7 @@ if ($resql) {
 	print '<td class="liste_titre"></td>';
 	print '<td class="liste_titre"></td>';
 	// Action column
-	if (!getDolGlobalString('MAIN_CHECKBOX_LEFT_COLUMN')) {
+	if (!$conf->main_checkbox_left_column) {
 		print '<td class="liste_titre center">';
 		if ($filterfound) {
 			$searchpicto = $form->showFilterAndCheckAddButtons(0);
@@ -789,7 +809,7 @@ if ($resql) {
 	// Title of lines
 	print '<tr class="liste_titre">';
 	// Action column
-	if (getDolGlobalString('MAIN_CHECKBOX_LEFT_COLUMN')) {
+	if ($conf->main_checkbox_left_column) {
 		print getTitleFieldOfList('');
 	}
 	foreach ($fieldlist as $field => $value) {
@@ -856,9 +876,15 @@ if ($resql) {
 		}
 		if ($fieldlist[$field] == 'range_account') {
 			$valuetoshow = $langs->trans("Comment");
+			if (getDolGlobalInt('ACCOUNTING_GROUP_RANGE_AS_RULE', 1)) {
+				$valuetoshow = $form->textwithpicto($langs->trans("AccountRange"), $langs->trans("AccountRangeHelp"));
+			}
 		}
 		if ($fieldlist[$field] == 'category_type') {
 			$valuetoshow = $langs->trans("Calculated");
+		}
+		if ($fieldlist[$field] == 'position') {
+			$class = 'right';
 		}
 		// Affiche nom du champ
 		if ($showfield) {
@@ -868,7 +894,7 @@ if ($resql) {
 	print getTitleFieldOfList($langs->trans("ListOfAccounts"), 0, $_SERVER["PHP_SELF"], "", ($page ? 'page='.$page.'&' : ''), $param, '', $sortfield, $sortorder, '');
 	print getTitleFieldOfList($langs->trans("Status"), 0, $_SERVER["PHP_SELF"], "active", ($page ? 'page='.$page.'&' : ''), $param, '', $sortfield, $sortorder, 'center ');
 	// Action column
-	if (!getDolGlobalString('MAIN_CHECKBOX_LEFT_COLUMN')) {
+	if (!$conf->main_checkbox_left_column) {
 		print getTitleFieldOfList('');
 	}
 	print '</tr>';
@@ -891,7 +917,7 @@ if ($resql) {
 				$errors = $hookmanager->errors;
 
 				// Actions
-				if (getDolGlobalString('MAIN_CHECKBOX_LEFT_COLUMN')) {
+				if ($conf->main_checkbox_left_column) {
 					print '<td></td>';
 				}
 
@@ -909,7 +935,7 @@ if ($resql) {
 				print '<input type="submit" class="button button-cancel smallpaddingimp" name="actioncancel" value="'.$langs->trans("Cancel").'">';
 				print '</td>';
 				// Actions
-				if (!getDolGlobalString('MAIN_CHECKBOX_LEFT_COLUMN')) {
+				if (!$conf->main_checkbox_left_column) {
 					print '<td></td>';
 				}
 			} else {
@@ -937,7 +963,7 @@ if ($resql) {
 				$errors = $hookmanager->errors;
 
 				// Actions
-				if (getDolGlobalString('MAIN_CHECKBOX_LEFT_COLUMN')) {
+				if ($conf->main_checkbox_left_column) {
 					print '<td class="center">';
 					if ($canbemodified) {
 						print '<a class="reposition editfielda marginleftonly marginrightonly" href="'.$url.'action=edit&token='.newToken().'">'.img_edit().'</a>';
@@ -955,6 +981,7 @@ if ($resql) {
 						$showfield = 1;
 						$title = '';
 						$class = 'tddict';
+						$morehtml = '';
 
 						$tmpvar = $fieldlist[$field];
 						$valuetoshow = $obj->$tmpvar;
@@ -975,13 +1002,18 @@ if ($resql) {
 						} elseif (in_array($fieldlist[$field], array('range_account'))) {
 							$class = "tdoverflowmax250 small";
 							$title = $valuetoshow;
+							if (getDolGlobalInt('ACCOUNTING_GROUP_RANGE_AS_RULE', 1) && empty($obj->category_type) && (string) $valuetoshow !== '' && !AccountancyCategory::isValidAccountRange((string) $valuetoshow)) {
+								$morehtml = ' '.img_warning($langs->trans("AccountRangeNotARule"));
+							}
 						} elseif ($fieldlist[$field] == 'region_id' || $fieldlist[$field] == 'country_id') {
 							$showfield = 0;
+						} elseif ($fieldlist[$field] == 'position') {
+							$class .= ' right';
 						}
 
 						// Show value for field
 						if ($showfield) {
-							print '<!-- '.$fieldlist[$field].' --><td class="'.$class.'"'.($title ? ' title="'.dol_escape_htmltag($title).'"' : '').'>'.dol_escape_htmltag($valuetoshow).'</td>';
+							print '<!-- '.$fieldlist[$field].' --><td class="'.$class.'"'.($title ? ' title="'.dol_escape_htmltag($title).'"' : '').'>'.dol_escape_htmltag($valuetoshow).$morehtml.'</td>';
 						}
 					}
 				}
@@ -1019,7 +1051,7 @@ if ($resql) {
 				print "</td>";
 
 				// Actions
-				if (!getDolGlobalString('MAIN_CHECKBOX_LEFT_COLUMN')) {
+				if (!$conf->main_checkbox_left_column) {
 					print '<td class="center">';
 					if ($canbemodified) {
 						print '<a class="reposition editfielda paddingleft marginleftonly marginrightonly paddingright" href="'.$url.'action=edit&token='.newToken().'">'.img_edit().'</a>';
@@ -1095,7 +1127,7 @@ function fieldListAccountingCategories($fieldlist, $obj = null, $tabname = '', $
 		} elseif ($fieldlist[$field] == 'code' && isset($obj->{$fieldlist[$field]})) {
 			print '<td><input type="text" class="flat minwidth100" value="'.(!empty($obj->{$fieldlist[$field]}) ? $obj->{$fieldlist[$field]} : '').'" name="'.$fieldlist[$field].'"></td>';
 		} else {
-			print '<td>';
+			print '<td'.($fieldlist[$field] == 'position' ? ' class="right"' : '').'>';
 			$class = '';
 			if (in_array($fieldlist[$field], array('code', 'formula'))) {
 				$class = 'maxwidth75';
@@ -1104,7 +1136,7 @@ function fieldListAccountingCategories($fieldlist, $obj = null, $tabname = '', $
 				$class = 'maxwidth150';
 			}
 			if ($fieldlist[$field] == 'position') {
-				$class = 'maxwidth50';
+				$class = 'maxwidth50 right';
 			}
 			print '<input type="text" class="flat'.($class ? ' '.$class : '').'" value="'.(isset($obj->{$fieldlist[$field]}) ? $obj->{$fieldlist[$field]} : '').'" name="'.$fieldlist[$field].'">';
 			print '</td>';

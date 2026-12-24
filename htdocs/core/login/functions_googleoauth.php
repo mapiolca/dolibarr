@@ -26,6 +26,7 @@
 
 
 //include_once DOL_DOCUMENT_ROOT.'/core/class/openid.class.php';
+require_once DOL_DOCUMENT_ROOT.'/core/lib/oauth.lib.php';
 
 
 /**
@@ -75,15 +76,36 @@ function check_user_password_googleoauth($usertotest, $passwordtotest, $entityto
 			//global $dolibarr_main_url_root;
 			//$urlwithouturlroot = preg_replace('/'.preg_quote(DOL_URL_ROOT, '/').'$/i', '', trim($dolibarr_main_url_root));
 			//$urlwithroot = $urlwithouturlroot.DOL_URL_ROOT; // This is to use external domain name found into config file
-			$urlwithroot=DOL_MAIN_URL_ROOT;					// This is to use same domain name than current
+			$urlwithroot = DOL_MAIN_URL_ROOT;					// This is to use same domain name than current
 
 			//$shortscope = 'userinfo_email,userinfo_profile';
 			$shortscope = 'openid,email,profile';	// For openid connect
 
 			$oauthstateanticsrf = bin2hex(random_bytes(128/8));
 			$_SESSION['oauthstateanticsrf'] = $shortscope.'-'.$oauthstateanticsrf;
+			$backtourl = $_SERVER['REQUEST_URI'];	// Here we are using a relative URL.
 
-			$url = $urlwithroot.'/core/modules/oauth/google_oauthcallback.php?shortscope='.urlencode($shortscope).'&state='.urlencode('forlogin-'.$shortscope.'-'.$oauthstateanticsrf).'&username='.urlencode($usertotest);
+			// Clean the backtourl we can use after an OAuth authentication
+			$backtourl = preg_replace('/token=[^&]+/', '', $backtourl);	// We remove any token into url so we are sure only url with no action are qualified as call back urls.
+			$backtourl = preg_replace('/action=[a-z0-9]+/i', '', $backtourl);	// We remove any token into url so we are sure only url with no action are qualified as call back urls.
+			$backtourl = preg_replace('/save_lastsearch_values=[a-z0-9]+/i', '', $backtourl);
+			$backtourl = preg_replace('/mainmenu=[a-z0-9]+/i', '', $backtourl);
+			$backtourl = preg_replace('/leftmenu=[a-z0-9]+/i', '', $backtourl);
+			$backtourl = preg_replace('/#.*$/i', '', $backtourl);	// We remove part after the #...
+
+
+			// If the request comes from a mobile app, we append a marker to the
+			// OAuth state. The marker survives the Google OAuth round-trip (Google returns
+			// the state parameter verbatim) and tells the callback page to use the deep link
+			// handoff (dolidroid://oauth) instead of the standard session-based login, because
+			// the OAuth flow runs in a Chrome Custom Tab with a separate cookie jar.
+			$stateforgoogle = 'forlogin-'.$shortscope.'-'.$oauthstateanticsrf;
+			if (getMobileAppOAuthHandoffStatus() === 'supported') {
+				$stateforgoogle .= '-mobileapp';
+				dol_syslog("Mobile app detected in user agent, adding marker to OAuth state");
+			}
+
+			$url = $urlwithroot.'/core/modules/oauth/google_oauthcallback.php?shortscope='.urlencode($shortscope).'&state='.urlencode($stateforgoogle).'&username='.urlencode($usertotest).'&backtourl='.urlencode($backtourl);
 
 			// we go on oauth provider authorization page
 			header('Location: '.$url);

@@ -121,21 +121,21 @@ class modSupplierOrder extends DolibarrModules
 
 		$r++;
 		$this->rights[$r][0] = 1152;
-		$this->rights[$r][1] = 'Consulter les commandes fournisseur';
+		$this->rights[$r][1] = 'Read purchase orders';
 		$this->rights[$r][2] = 'r';
 		$this->rights[$r][3] = 0;
 		$this->rights[$r][4] = 'lire';
 
 		$r++;
 		$this->rights[$r][0] = 1153;
-		$this->rights[$r][1] = 'Creer une commande fournisseur';
+		$this->rights[$r][1] = 'Create a purchase order';
 		$this->rights[$r][2] = 'w';
 		$this->rights[$r][3] = 0;
 		$this->rights[$r][4] = 'creer';
 
 		$r++;
 		$this->rights[$r][0] = 1154;
-		$this->rights[$r][1] = 'Valider une commande fournisseur';
+		$this->rights[$r][1] = 'Validate purchase orders';	// Advance permission because useless. "Validate" in dolibarr means "Create really" vs "Create as draft only".;
 		$this->rights[$r][2] = 'w';
 		$this->rights[$r][3] = 0;
 		$this->rights[$r][4] = 'supplier_order_advance';
@@ -143,21 +143,21 @@ class modSupplierOrder extends DolibarrModules
 
 		$r++;
 		$this->rights[$r][0] = 1155;
-		$this->rights[$r][1] = 'Approuver une commande fournisseur';
+		$this->rights[$r][1] = 'Approve purchase orders';
 		$this->rights[$r][2] = 'w';
 		$this->rights[$r][3] = 0;
 		$this->rights[$r][4] = 'approuver';
 
 		$r++;
 		$this->rights[$r][0] = 1156;
-		$this->rights[$r][1] = 'Commander une commande fournisseur';
+		$this->rights[$r][1] = 'Order a purchase order';
 		$this->rights[$r][2] = 'w';
 		$this->rights[$r][3] = 0;
 		$this->rights[$r][4] = 'commander';
 
 		$r++;
 		$this->rights[$r][0] = 1157;
-		$this->rights[$r][1] = 'Receptionner une commande fournisseur';
+		$this->rights[$r][1] = 'Receive a purchase order';
 		$this->rights[$r][2] = 'd';
 		$this->rights[$r][3] = 0;
 		$this->rights[$r][4] = 'receptionner';
@@ -172,7 +172,7 @@ class modSupplierOrder extends DolibarrModules
 
 		$r++;
 		$this->rights[$r][0] = 1158;
-		$this->rights[$r][1] = 'Supprimer une commande fournisseur';
+		$this->rights[$r][1] = 'Delete a purchase order';
 		$this->rights[$r][2] = 'd';
 		$this->rights[$r][3] = 0;
 		$this->rights[$r][4] = 'supprimer';
@@ -188,7 +188,7 @@ class modSupplierOrder extends DolibarrModules
 
 		$r++;
 		$this->rights[$r][0] = 1161;
-		$this->rights[$r][1] = 'Exporter les commande fournisseurs, attributs';
+		$this->rights[$r][1] = 'Export purchase orders';
 		$this->rights[$r][2] = 'r';
 		$this->rights[$r][3] = 0;
 		$this->rights[$r][4] = 'export';
@@ -442,18 +442,10 @@ class modSupplierOrder extends DolibarrModules
 
 		// Add extra fields
 		$import_extrafield_sample = array();
-		$sql = "SELECT name, label, fieldrequired FROM " . MAIN_DB_PREFIX . "extrafields WHERE type <> 'separate' AND elementtype = 'commande_fournisseur' AND entity IN (0, " . $conf->entity . ")";
-		$resql = $this->db->query($sql);
-
-		if ($resql) {
-			while ($obj = $this->db->fetch_object($resql)) {
-				$fieldname = 'extra.' . $obj->name;
-				$fieldlabel = ucfirst($obj->label);
-				$this->import_fields_array[$r][$fieldname] = $fieldlabel . ($obj->fieldrequired ? '*' : '');
-				$import_extrafield_sample[$fieldname] = $fieldlabel;
-			}
-		}
-		// End add extra fields
+		$keyforselect = 'commande_fournisseur';
+		$keyforelement = 'supplier_order';
+		$keyforaliasextra = 'extra';
+		include DOL_DOCUMENT_ROOT.'/core/extrafieldsinimport.inc.php';
 
 		$this->import_fieldshidden_array[$r] = array('extra.fk_object' => 'lastrowid-' . MAIN_DB_PREFIX . 'commande_fournisseur');
 		$this->import_regex_array[$r] = array(
@@ -464,8 +456,8 @@ class modSupplierOrder extends DolibarrModules
 		$this->import_convertvalue_array[$r] = array(
 			'c.ref' => array(
 				'rule' => 'getrefifauto',
-				'class' => (!getDolGlobalString('COMMANDE_SUPPLIER_ADDON_NUMBER') ? 'mod_commande_fournisseur_muguet' : $conf->global->COMMANDE_SUPPLIER_ADDON_NUMBER),
-				'path' => "/core/modules/supplier_order/" . (!getDolGlobalString('COMMANDE_SUPPLIER_ADDON_NUMBER') ? 'mod_commande_fournisseur_muguet' : $conf->global->COMMANDE_SUPPLIER_ADDON_NUMBER) . '.php',
+				'class' => (!getDolGlobalString('COMMANDE_SUPPLIER_ADDON_NUMBER') ? 'mod_commande_fournisseur_muguet' : getDolGlobalString('COMMANDE_SUPPLIER_ADDON_NUMBER')),
+				'path' => "/core/modules/supplier_order/" . (!getDolGlobalString('COMMANDE_SUPPLIER_ADDON_NUMBER') ? 'mod_commande_fournisseur_muguet' : getDolGlobalString('COMMANDE_SUPPLIER_ADDON_NUMBER')) . '.php',
 				'classobject' => 'CommandeFournisseur',
 				'pathobject' => '/fourn/class/fournisseur.commande.class.php',
 			),
@@ -524,16 +516,10 @@ class modSupplierOrder extends DolibarrModules
 		}
 
 		// Add extra fields
-		$sql = "SELECT name, label, fieldrequired FROM " . MAIN_DB_PREFIX . "extrafields WHERE type <> 'separate' AND elementtype = 'commande_fournisseurdet' AND entity IN (0, " . $conf->entity . ")";
-		$resql = $this->db->query($sql);
-		if ($resql) {
-			while ($obj = $this->db->fetch_object($resql)) {
-				$fieldname = 'extra.' . $obj->name;
-				$fieldlabel = ucfirst($obj->label);
-				$this->import_fields_array[$r][$fieldname] = $fieldlabel . ($obj->fieldrequired ? '*' : '');
-			}
-		}
-		// End add extra fields
+		$keyforselect = 'commande_fournisseurdet';
+		$keyforelement = 'supplier_order';
+		$keyforaliasextra = 'extra';
+		include DOL_DOCUMENT_ROOT.'/core/extrafieldsinimport.inc.php';
 
 		$this->import_fieldshidden_array[$r] = array('extra.fk_object' => 'lastrowid-' . MAIN_DB_PREFIX . 'commande_fournisseurdet');
 		$this->import_regex_array[$r] = array(

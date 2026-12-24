@@ -6,8 +6,11 @@
  * Copyright (C) 2014-2016 Ferran Marcet        <fmarcet@2byte.es>
  * Copyright (C) 2018      Nicolas ZABOURI      <info@inovea-conseil.com>
  * Copyright (C) 2019       JC Prieto			<jcprieto@virtual20.com><prietojc@gmail.com>
- * Copyright (C) 2024-2025	MDW					<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2024-2026	MDW					<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2024-2026  Frédéric France     <frederic.france@free.fr>
+ * Copyright (C) 2026	   Guillaume de Wellenstein	<guillaume@tecneo.fr>
+ * Copyright (C) 2026	   Nick Fragoulis
+ * Copyright (C) 2026	   Joachim Kueter			<git-jk@bloxera.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -58,7 +61,7 @@ class BonPrelevement extends CommonObject
 	public $table_element = 'prelevement_bons';
 
 	/**
-	 * @var string String with name of icon for myobject. Must be the part after the 'object_' into object_myobject.png
+	 * @var string String with name of icon
 	 */
 	public $picto = 'payment';
 
@@ -107,6 +110,11 @@ class BonPrelevement extends CommonObject
 	 * @var string
 	 */
 	public $emetteur_ics;
+
+	/**
+	 * @var string		SEPA schema version of the file: for direct debit '2' = pain.008.001.02, '8' = pain.008.001.08, for credit transfer '3' = pain.001.001.03, '9' = pain.001.001.09
+	 */
+	public $sepa_schema_version = '2';
 
 	/**
 	 * @var int
@@ -178,7 +186,7 @@ class BonPrelevement extends CommonObject
 	 *  	'date', 'datetime', 'timestamp', 'duration',
 	 *  	'boolean', 'checkbox', 'radio', 'array',
 	 *  	'mail', 'phone', 'url', 'password', 'ip'
-	 *		Note: Filter must be a Dolibarr filter syntax string. Example: "(t.ref:like:'SO-%') or (t.date_creation:<:'20160101') or (t.status:!=:0) or (t.nature:is:NULL)"
+	 *		Note: Filter must be a Dolibarr filter syntax string. Example: "(t.ref:like:'SO-%') or (t.date_creation:>:'20160101') or (t.status:!=:0) or (t.nature:is:NULL)"
 	 *  'label' the translation key.
 	 *  'picto' is code of a picto to show before value in forms
 	 *  'enabled' is a condition when the field must be managed (Example: 1 or '$conf->global->MY_SETUP_PARAM' or 'isModEnabled("multicurrency")' ...)
@@ -207,7 +215,7 @@ class BonPrelevement extends CommonObject
 
 	// BEGIN MODULEBUILDER PROPERTIES
 	/**
-	 * @var array<string,array{type:string,label:string,langfile?:string,enabled:int<0,2>|string,position:int,notnull?:int,visible:int<-6,6>|string,alwayseditable?:int<0,1>|string,noteditable?:int<0,1>,default?:string,index?:int,foreignkey?:string,searchall?:int<0,1>,isameasure?:int<0,1>,css?:string,cssview?:string,csslist?:string,help?:string,showoncombobox?:int<0,4>|string,disabled?:int<0,1>,arrayofkeyval?:array<int|string,string>,autofocusoncreate?:int<0,1>,comment?:string,copytoclipboard?:int<1,2>,validate?:int<0,1>,showonheader?:int<0,1>,searchmulti?:int<0,1>}>  Array with all fields and their property. Do not use it as a static var. It may be modified by constructor.
+	 * @var array<string,array{type:string,label:string,enabled:int<0,2>|string,position:int,visible:int<-6,6>|string,langfile?:string,notnull?:int<-1,1>,noteditable?:int<0,1>,alwayseditable?:int<0,1>|string,default?:string|int,index?:int<0,1>,foreignkey?:string,searchall?:int<0,1>,isameasure?:int<0,1>,css?:string,cssview?:string,csslist?:string,help?:string,helplist?:string,showoncombobox?:int<0,4>|string,disabled?:int<0,1>|string,arrayofkeyval?:array<int|string,string>,autofocusoncreate?:int<0,1>,comment?:string,copytoclipboard?:int<1,2>,validate?:int<0,1>|string,showonheader?:int<0,1>,searchmulti?:int<0,1>,picto?:string,required?:int<0,1>,placeholder?:string}>  Array with all fields and their property. Do not use it as a static var. It may be modified by constructor.
 	 */
 	public $fields = array(
 		'rowid' => array('type' => 'integer', 'label' => 'TechnicalID', 'enabled' => 1, 'position' => 10, 'notnull' => 1, 'visible' => 0,),
@@ -219,11 +227,11 @@ class BonPrelevement extends CommonObject
 		'note' => array('type' => 'text', 'label' => 'Note', 'enabled' => 1, 'position' => 45, 'notnull' => 0, 'visible' => -1,),
 		'date_trans' => array('type' => 'datetime', 'label' => 'TransData', 'enabled' => 1, 'position' => 50, 'notnull' => 0, 'visible' => -1,),
 		'method_trans' => array('type' => 'smallint(6)', 'label' => 'Methodtrans', 'enabled' => 1, 'position' => 55, 'notnull' => 0, 'visible' => -1,),
-		'fk_user_trans' => array('type' => 'integer:User:user/class/user.class.php', 'label' => 'Fkusertrans', 'enabled' => 1, 'position' => 60, 'notnull' => 0, 'visible' => -1, 'css' => 'maxwidth500 widthcentpercentminusxx', 'csslist' => 'tdoverflowmax150',),
+		'fk_user_trans' => array('type' => 'integer:User:user/class/user.class.php', 'label' => 'UserTransfer', 'enabled' => 1, 'position' => 60, 'notnull' => 0, 'visible' => -1, 'css' => 'maxwidth500 widthcentpercentminusxx', 'csslist' => 'tdoverflowmax150',),
 		'date_credit' => array('type' => 'datetime', 'label' => 'CreditDate', 'enabled' => 1, 'position' => 65, 'notnull' => 0, 'visible' => -1,),
-		'fk_user_credit' => array('type' => 'integer:User:user/class/user.class.php', 'label' => 'Fkusercredit', 'enabled' => 1, 'position' => 70, 'notnull' => 0, 'visible' => -1, 'css' => 'maxwidth500 widthcentpercentminusxx', 'csslist' => 'tdoverflowmax150',),
+		'fk_user_credit' => array('type' => 'integer:User:user/class/user.class.php', 'label' => 'UserCredit', 'enabled' => 1, 'position' => 70, 'notnull' => 0, 'visible' => -1, 'css' => 'maxwidth500 widthcentpercentminusxx', 'csslist' => 'tdoverflowmax150',),
 		'type' => array('type' => 'varchar(16)', 'label' => 'Type', 'enabled' => 1, 'position' => 75, 'notnull' => 0, 'visible' => -1,),
-		'fk_bank_account' => array('type' => 'integer', 'label' => 'Fkbankaccount', 'enabled' => 1, 'position' => 80, 'notnull' => 0, 'visible' => -1, 'css' => 'maxwidth500 widthcentpercentminusxx',),
+		'fk_bank_account' => array('type' => 'integer', 'label' => 'BankAccount', 'enabled' => 1, 'position' => 80, 'notnull' => 0, 'visible' => -1, 'css' => 'maxwidth500 widthcentpercentminusxx',),
 	);
 	/**
 	 * @var int
@@ -320,6 +328,7 @@ class BonPrelevement extends CommonObject
 		$this->emetteur_numero_compte = "";
 		$this->emetteur_code_banque = "";
 		$this->emetteur_number_key = "";
+		$this->sepa_schema_version = '2';
 		$this->sepa_xml_pti_in_ctti = false;
 
 		$this->emetteur_iban = "";
@@ -350,16 +359,19 @@ class BonPrelevement extends CommonObject
 	 * @param	string	$bic			BIC used
 	 * @param	string	$iban			IBAN used
 	 * @param	string	$rum			RUM
+	 * @param	int     $id_prelevement_demande		ID of debit or credit request
 	 * @return	int						>0 if OK, <0 if KO
 	 */
-	public function AddFacture($invoice_id, $client_id, $client_nom, $amount, $code_banque, $code_guichet, $number, $number_key, $type = 'debit-order', $sourcetype = '', $bic = '', $iban = '', $rum = '')
+	public function addWithdrawDetail($invoice_id, $client_id, $client_nom, $amount, $code_banque, $code_guichet, $number, $number_key, $type = 'debit-order', $sourcetype = '', $bic = '', $iban = '', $rum = '', $id_prelevement_demande = 0)
 	{
 		// phpcs:enable
 		$result = 0;
 		$line_id = 0;
 
+		// TODO Save the $id_prelevement_demande
+
 		// Add lines into prelevement_lignes for tracking. The ID of line inserted is returned into $line_id.
-		$result = $this->addline($line_id, $client_id, $client_nom, $amount, $code_banque, $code_guichet, $number, $number_key, $sourcetype, $bic, $iban, $rum);
+		$result = $this->addline($line_id, $client_id, $client_nom, $amount, $code_banque, $code_guichet, $number, $number_key, $sourcetype, $bic, $iban, $rum, $id_prelevement_demande);
 
 
 		if ($result == 0) {
@@ -384,17 +396,17 @@ class BonPrelevement extends CommonObject
 					$result = 0;
 				} else {
 					$result = -1;
-					$this->errors[] = get_class($this) . "::AddFacture " . $this->db->lasterror;
-					dol_syslog(get_class($this) . "::AddFacture Error $result");
+					$this->errors[] = get_class($this) . "::addWithdrawDetail " . $this->db->lasterror;
+					dol_syslog(get_class($this) . "::addWithdrawDetail Error $result");
 				}
 			} else {
 				$result = -2;
-				$this->errors[] = get_class($this) . "::AddFacture linedid Empty";
-				dol_syslog(get_class($this) . "::AddFacture Error $result");
+				$this->errors[] = get_class($this) . "::addWithdrawDetail linedid Empty";
+				dol_syslog(get_class($this) . "::addWithdrawDetail Error $result");
 			}
 		} else {
 			$result = -3;
-			dol_syslog(get_class($this) . "::AddFacture Error $result");
+			dol_syslog(get_class($this) . "::addWithdrawDetail Error $result");
 		}
 
 		return $result;
@@ -415,16 +427,18 @@ class BonPrelevement extends CommonObject
 	 *  @param	string	$bic			BIC used
 	 *  @param	string	$iban			IBAN used
 	 *  @param	string	$rum			RUM used
+	 *  @param	int     $id_prelevement_demande		ID of debit or credit request
 	 *	@return	int						>0 if OK, <0 if KO
 	 */
-	public function addline(&$line_id, $client_id, $client_nom, $amount, $code_banque, $code_guichet, $number, $number_key, $sourcetype = '', $bic = '', $iban = '', $rum = '')
+	public function addline(&$line_id, $client_id, $client_nom, $amount, $code_banque, $code_guichet, $number, $number_key, $sourcetype = '', $bic = '', $iban = '', $rum = '', $id_prelevement_demande = 0)
 	{
 		$result = -1;
 		$concat = getDolGlobalInt('MAIN_MODULE_PRELEVEMENT_CONCAT');	// ??? what is this for. Seems not used.
 
 		if ($concat == 1) {
-			/*
-			 * We aggregate the lines
+			/**
+			 * @deprecated. This code can't work because code_... fields are empty. Not used. To remove.
+			 * We aggregate the lines.
 			 */
 			$sql = "SELECT rowid";
 			$sql .= " FROM  " . MAIN_DB_PREFIX . "prelevement_lignes";
@@ -446,25 +460,21 @@ class BonPrelevement extends CommonObject
 			}
 		} else {
 			/*
-			 * No aggregate, use 1 line per invoice/salary to pay
+			 * No aggregate, use 1 line per request of invoice/salary to pay
 			 */
 			$sql = "INSERT INTO " . MAIN_DB_PREFIX . "prelevement_lignes (";
 			$sql .= "fk_prelevement_bons";
 			$sql .= ", fk_soc";
 			$sql .= ", client_nom";
 			$sql .= ", amount";
-			$sql .= ", bic";
-			$sql .= ", iban";
-			$sql .= ", rum";
+			$sql .= ", fk_prelevement_demande";
 			$sql .= ($sourcetype == 'salary' ? ", fk_user" : "");
 			$sql .= ") VALUES (";
-			$sql .= $this->id;
+			$sql .= ((int) $this->id);
 			$sql .= ", " . (($sourcetype != 'salary') ? ((int) $client_id) : "0");	// fk_soc can't be null
 			$sql .= ", '" . $this->db->escape($client_nom) . "'";
 			$sql .= ", " . ((float) price2num($amount));
-			$sql .= ", '" . $this->db->escape($bic) . "'";
-			$sql .= ", '" . $this->db->escape($iban) . "'";
-			$sql .= ", '" . $this->db->escape($rum) . "'";
+			$sql .= ", " . ((int) $id_prelevement_demande);
 			$sql .= (($sourcetype == 'salary') ? ", " . ((int) $client_id) : '');
 			$sql .= ")";
 			if ($this->db->query($sql)) {
@@ -612,6 +622,14 @@ class BonPrelevement extends CommonObject
 			$sql .= " AND statut = " . self::STATUS_TRANSFERED;
 
 			$resql = $this->db->query($sql);
+			// Order already credited (double submit, concurrent request) -> no payment created twice
+			if ($resql && $this->db->affected_rows($resql) != 1) {
+				$langs->load('withdrawals');
+				$this->error = $langs->trans('WithdrawalCantBeCreditedTwice');
+				dol_syslog(get_class($this)."::set_infocredit order ".$this->id." is no longer in status transferred, nothing done", LOG_WARNING);
+				$this->db->rollback();
+				return -1;
+			}
 			if ($resql) {
 				$langs->load('withdrawals');
 				$subject = $langs->trans("InfoCreditSubject", $this->ref);
@@ -717,7 +735,7 @@ class BonPrelevement extends CommonObject
 					$paiement->num_payment = $this->ref; // Set ref of direct debit note
 					$paiement->id_prelevement = $this->id;
 
-					$result = $paiement->create($user); // This use ->paiementid, that is ID of payment mode
+					$result = $paiement->create($user, 1); // This use ->paiementid, that is ID of payment mode. closepaidinvoices=1 to convert deposit invoice to available credit
 
 					if ($result < 0) {
 						$error++;
@@ -1002,17 +1020,33 @@ class BonPrelevement extends CommonObject
 		}
 	}
 
+	/**
+	 *	Get number of invoices waiting for payment that are shared from other entities.
+	 *	An order only takes those of the current entity (see create()).
+	 *
+	 *	@param	'direct-debit'|'bank-transfer'	$mode	'direct-debit' or 'bank-transfer'
+	 *  @param  string  $type        for salary invoice
+	 *	@return	int					Return integer <O if KO, number of invoices if OK
+	 */
+	public function nbOfInvoiceToPayInOtherEntities($mode = 'direct-debit', $type = '')
+	{
+		return $this->NbFactureAPrelever($mode, ($type === 'salary' ? 1 : 0), 1);
+	}
+
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
 	/**
 	 *	Get number of invoices to pay
 	 *
 	 *	@param	string	$type		'direct-debit' or 'bank-transfer'
 	 *  @param  int     $forsalary  0= for facture & facture_supplier, 1=for salary
+	 *  @param  int     $otherentities  1=only those of the other entities shared with the current one
 	 *	@return	int					Return integer <O if KO, number of invoices if OK
 	 */
-	public function NbFactureAPrelever($type = 'direct-debit', $forsalary = 0)
+	public function NbFactureAPrelever($type = 'direct-debit', $forsalary = 0, $otherentities = 0)
 	{
 		// phpcs:enable
+		global $conf;
+
 		if ($forsalary == 1) {
 			$sql = "SELECT count(s.rowid) as nb";
 			$sql .= " FROM " . MAIN_DB_PREFIX . "salary as s";
@@ -1028,11 +1062,17 @@ class BonPrelevement extends CommonObject
 		$sql .= ", " . MAIN_DB_PREFIX . "prelevement_demande as pd";
 		if ($forsalary == 1) {
 			$sql .= " WHERE s.entity IN (" . getEntity('invoice') . ")";
+			if ($otherentities) {
+				$sql .= " AND s.entity <> " . ((int) $conf->entity);
+			}
 			if (!getDolGlobalString('WITHDRAWAL_ALLOW_ANY_INVOICE_STATUS')) {
 				$sql .= " AND s.paye = 0";
 			}
 		} else {
 			$sql .= " WHERE f.entity IN (" . getEntity('invoice') . ")";
+			if ($otherentities) {
+				$sql .= " AND f.entity <> " . ((int) $conf->entity);
+			}
 			if (!getDolGlobalString('WITHDRAWAL_ALLOW_ANY_INVOICE_STATUS')) {
 				$sql .= " AND f.fk_statut = " . Facture::STATUS_VALIDATED;
 			}
@@ -1072,7 +1112,7 @@ class BonPrelevement extends CommonObject
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
 	/**
 	 *	Create a BAN payment order:
-	 *  - Select waiting requests from prelevement_demande (or use $did if provided)
+	 *  - Select waiting requests from prelevement_demande (or use $dids if provided)
 	 *  - Check BAN values
 	 *  - Then create a direct debit order or a credit transfer order
 	 *  - Link the order with the prelevement_demande lines
@@ -1081,31 +1121,36 @@ class BonPrelevement extends CommonObject
 	 *	@param 	string	$banque				dolibarr mysoc bank
 	 *	@param	string	$agence				dolibarr mysoc bank office (guichet)
 	 *	@param	string	$mode				real=do action, simu=test only
-	 *  @param	string	$format				FRST, RCUR or ALL
+	 *  @param	string	$format				FRST, RCUR, OOFF or FNAL. ALL is accepted only in simulation mode.
 	 *  @param  int  	$executiondate		Date to execute the transfer
 	 *  @param	int	    $notrigger			Disable triggers
 	 *  @param	string	$type				'direct-debit' or 'bank-transfer'
-	 * 	@param	array<int>|int	$dids	ID(s) of existing payment request(s).
-	 * 									- If $dids is 0, we use all existing requests.
-	 * 									- If $dids is an int > 0, we use the existing payment request.
-	 * 									- If $dids is an array, the created BonsPrelevement will include these payment requests.
+	 * 	@param	array<int>|int	$dids		ID(s) of existing payment request(s).
+	 * 										- If $dids is 0, we use all existing requests.
+	 * 										- If $dids is an int > 0, we use the existing payment request.
+	 * 										- If $dids is an array, the created BonsPrelevement will include these payment requests.
 	 *  @param	int		$fk_bank_account	Bank account ID the receipt is generated for. Will use the ID into the setup of module Direct Debit or Credit Transfer if 0.
-	 *  @param	string	$sourcetype			'invoice' or 'salary'
+	 *  @param	string	$sourcetype			Source is 'invoice' or 'supplier_invoice' or 'salary'
 	 *	@return	int							Return integer <0 if KO, No of invoice included into file if OK
 	 */
-	public function create($banque = '', $agence = '', $mode = 'real', $format = 'ALL', $executiondate = 0, $notrigger = 0, $type = 'direct-debit', $dids = 0, $fk_bank_account = 0, $sourcetype = 'invoice')
+	public function create($banque = '', $agence = '', $mode = 'real', $format = 'FRST', $executiondate = 0, $notrigger = 0, $type = 'direct-debit', $dids = 0, $fk_bank_account = 0, $sourcetype = 'invoice')
 	{
 		// phpcs:enable
 		global $conf, $langs, $user;
 
-		dol_syslog(__METHOD__ . " Bank=".$banque." Office=".$agence." mode=".$mode." format=".$format." type=".$type." dids=".$dids." fk_bank_account=".$fk_bank_account." sourcetype=".$sourcetype, LOG_DEBUG);
+		dol_syslog(__METHOD__ . " mode=".$mode." format=".$format." type=".$type." dids=".(is_array($dids) ? implode(',', $dids) : $dids)." fk_bank_account=".$fk_bank_account." sourcetype=".$sourcetype, LOG_DEBUG);
 
 		require_once DOL_DOCUMENT_ROOT . "/compta/facture/class/facture.class.php";
 		require_once DOL_DOCUMENT_ROOT . "/societe/class/societe.class.php";
 
 		// Check params
 		if ($type != 'bank-transfer') {
+			$format = strtoupper($format);
 			if (empty($format)) {
+				$this->error = 'ErrorBadParametersForDirectDebitFileCreate';
+				return -1;
+			}
+			if ($mode === 'real' && !in_array($format, array('FRST', 'RCUR', 'OOFF', 'FNAL'), true)) {
 				$this->error = 'ErrorBadParametersForDirectDebitFileCreate';
 				return -1;
 			}
@@ -1126,18 +1171,21 @@ class BonPrelevement extends CommonObject
 
 		$error = 0;
 		// Pre-store some values into variables to simplify following sql requests
+		// Only the invoices or salaries of the current entity: the payment of an order is recorded
+		// in the entity of the order and of its bank account, so an invoice shared from another
+		// entity must be paid by an order made in its own entity, or both accountings are wrong.
+		$entity = (int) $conf->entity;
 		if ($sourcetype != 'salary') {
-			$entities = $type != 'bank-transfer' ? getEntity('invoice', 1) : getEntity('supplier_invoice', 1);	// Return alist of entities
 			$sqlTable = $type != 'bank-transfer' ? "facture" : "facture_fourn";
 			$socOrUser = 'fk_soc';
 			$societeOrUser = 'societe';
 		} else {
-			$entities = getEntity('salary', 1);		// Return a list of entities
 			$sqlTable = 'salary';
 			$socOrUser = 'fk_user';
 			$societeOrUser = 'user';
 		}
 
+		/*
 		$thirdpartyBANId = 0;
 
 		// Check if there is an iban associated to the bank transfer request or if we take the default
@@ -1163,6 +1211,7 @@ class BonPrelevement extends CommonObject
 
 			$this->db->free($resql);
 		}
+		*/
 
 		$datetimeprev = dol_now('gmt');
 		// Choice of the date of the execution direct debit
@@ -1176,8 +1225,8 @@ class BonPrelevement extends CommonObject
 		$this->invoice_in_error = array();
 		$this->thirdparty_in_error = array();
 
-		// Read invoices
-		$factures = array();
+		// Get all invoices to process into $factures
+		$factures = array();			// TODO Rename $factures... into $payment_requests...
 		$factures_prev = array();
 		$factures_prev_id = array();
 
@@ -1196,17 +1245,13 @@ class BonPrelevement extends CommonObject
 			$sql .= ", f.ref";
 			$sql .= ", sr.bic, sr.iban_prefix, 'FRST' as frstrecur, sr.default_rib, '' as rum";
 		}
-		$sql .= ", pd.fk_societe_rib as soc_rib_id";
+		$sql .= ", pd.fk_societe_rib as soc_rib_id";		// Forced payment IBAN to use in priority
 		$sql .= " FROM " . $this->db->prefix() . $sqlTable . " as f";	// f is salary, facture or facture_fourn
-		$sql .= " LEFT JOIN " . $this->db->prefix() . "prelevement_demande as pd ON f.rowid = pd.fk_".$this->db->sanitize($sqlTable);
+		$sql .= " INNER JOIN " . $this->db->prefix() . "prelevement_demande as pd ON f.rowid = pd.fk_".$this->db->sanitize($sqlTable);
 		$sql .= " LEFT JOIN " . $this->db->prefix() . $this->db->sanitize($societeOrUser)." as s ON s.rowid = f.".$this->db->sanitize($socOrUser);
-		$sql .= " LEFT JOIN " . $this->db->prefix() . $this->db->sanitize($societeOrUser."_rib")." as sr ON s.rowid = sr.".$this->db->sanitize($socOrUser);
+		$sql .= " LEFT JOIN " . $this->db->prefix() . $this->db->sanitize($societeOrUser."_rib")." as sr ON s.rowid = sr.".$this->db->sanitize($socOrUser);	// To get the default BAN of thirdparty
 		if ($sourcetype != 'salary') {
-			if (!empty($thirdpartyBANId)) {
-				$sql .= " AND sr.rowid = " . ((int) $thirdpartyBANId);
-			} else {
-				$sql .= " AND sr.default_rib = 1";
-			}
+			$sql .= " AND sr.default_rib = 1";
 			$sql .= " AND sr.type = 'ban'";
 		} else {
 			//$sql .= " AND sr.type = 'ban'";		// TODO Add AND sr.type = 'ban' for users too
@@ -1215,7 +1260,7 @@ class BonPrelevement extends CommonObject
 			// If we add a test on sr.default_rib = 1, we must also check we have a correct error management to stop if no default BAN is found.
 			// Also it may be found for on thirdparty and not for the other.
 		}
-		$sql .= " WHERE f.entity IN (".$this->db->escape($entities).')';
+		$sql .= " WHERE f.entity = ".((int) $entity);
 		if ($sourcetype != 'salary') {
 			$sql .= " AND f.fk_statut = ".Facture::STATUS_VALIDATED; // Invoice validated
 			$sql .= " AND f.paye = 0";
@@ -1245,11 +1290,12 @@ class BonPrelevement extends CommonObject
 				/** @var array{0:int|string,1:int,2:int,3:string,4:string,5:string,6:string,7:float,8:string,9:string,10:string,11:string,12:string,13:string,14:string,15:int} $row */
 
 				// All fields:
-				// 0=rowid, 1=pfdrowid, 2=$socOrUser, 3=code_banque, 4=code_guichet, 5=number, 6=key,
-				// 7=amount, 8=name, 9=ref, 10=bic, 11=iban, 12=frstrecur, 13=default_rib, 14=rum, 15=soc_rib_id
+				// 0=invoice or salary id, 1=pfdrowid (id of payment request), 2=$socOrUser, 3=code_banque, 4=code_guichet, 5=number, 6=key,
+				// 7=amount, 8=company name, 9=invoice ref,
+				// 10=default bic, 11=default iban (=the BAN to use if no soc_rib_id set), 12=default frstrecur, 13=default_rib, 14=default rum, 15=soc_rib_id (=the BAN to use in priority)
 				$factures[$i] = $row;
 
-				// Decode BAN
+				// Decode default BAN
 				$factures[$i][11] = dolDecrypt($factures[$i][11]);
 
 				if ($row[7] == 0) {
@@ -1299,8 +1345,8 @@ class BonPrelevement extends CommonObject
 						}
 
 						// If a bank account was forced on llx_prelevement_demande (the direct debit or credit transfer request),
-						// we must use this oney,so we reload values from soc_rib_id
-						if (!empty($fac[14])) {
+						// we must use this one, so we reload values from soc_rib_id
+						if (!empty($fac[15])) {
 							$bankaccount = new CompanyBankAccount($this->db);
 							$bankaccount->fetch((int) $fac[15]);
 							if ($bankaccount->id > 0) {
@@ -1319,6 +1365,7 @@ class BonPrelevement extends CommonObject
 						$baninloop = $fac[11];
 
 						$verif = checkSwiftForAccount(null, $bicinloop);
+
 						if ($verif || (empty($fac[10]) && getDolGlobalInt("WITHDRAWAL_WITHOUT_BIC"))) {
 							dol_syslog(__METHOD__." now call checkIbanForAccount(null, ".$baninloop.")");
 							$verif = checkIbanForAccount(null, $baninloop);
@@ -1335,7 +1382,7 @@ class BonPrelevement extends CommonObject
 								$tmpsoc->id = (int) $fac[2];
 								$tmpsoc->name = $fac[8];
 								$invoice_url = "<a href='" . DOL_URL_ROOT . '/compta/facture/card.php?facid=' . $fac[0] . "'>" . $fac[9] . "</a>";
-								$this->invoice_in_error[$fac[0]] = "Error on default bank number IBAN/BIC for invoice " . $invoice_url . " for thirdparty " . $tmpsoc->getNomUrl(0);
+								$this->invoice_in_error[$fac[0]] = "Error incomplete properties of the default bank number ".$baninloop." IBAN/BIC for invoice " . $invoice_url . " for thirdparty " . $tmpsoc->getNomUrl(0);
 								$this->thirdparty_in_error[$tmpsoc->id] = "Error on default bank number IBAN/BIC for invoice " . $invoice_url . " for thirdparty " . $tmpsoc->getNomUrl(0);
 								$error++;
 							}
@@ -1343,7 +1390,7 @@ class BonPrelevement extends CommonObject
 								$tmpsoc->id = (int) $fac[2];
 								$tmpsoc->name = $fac[8];
 								$invoice_url = "<a href='" . DOL_URL_ROOT . '/fourn/facture/card.php?facid=' . $fac[0] . "'>" . $fac[9] . "</a>";
-								$this->invoice_in_error[$fac[0]] = "Error on default bank number IBAN/BIC for invoice " . $invoice_url . " for thirdparty " . $tmpsoc->getNomUrl(0);
+								$this->invoice_in_error[$fac[0]] = "Error incomplete properties of the default bank number ".$baninloop." IBAN/BIC for invoice " . $invoice_url . " for thirdparty " . $tmpsoc->getNomUrl(0);
 								$this->thirdparty_in_error[$tmpsoc->id] = "Error on default bank number IBAN/BIC for invoice " . $invoice_url . " for thirdparty " . $tmpsoc->getNomUrl(0);
 								$error++;
 							}
@@ -1351,7 +1398,7 @@ class BonPrelevement extends CommonObject
 								$tmpuser->id = (int) $fac[2];
 								$tmpuser->firstname = $fac[8];
 								$salary_url = "<a href='" . DOL_URL_ROOT . '/salaries/card.php?id=' . $fac[0] . "'>" . $fac[0] . "</a>";
-								$this->invoice_in_error[$fac[0]] = "Error on default bank number IBAN/BIC for salary " . $salary_url . " for employee " . $tmpuser->getNomUrl(0);
+								$this->invoice_in_error[$fac[0]] = "Error incomplete properties of the default bank number ".$baninloop." IBAN/BIC for salary " . $salary_url . " for employee " . $tmpuser->getNomUrl(0);
 								$this->thirdparty_in_error[$tmpuser->id] = "Error on default bank number IBAN/BIC for salary " . $salary_url . " for employee " . $tmpuser->getNomUrl(0);
 								$error++;
 							}
@@ -1420,7 +1467,7 @@ class BonPrelevement extends CommonObject
 					$row = $this->db->fetch_row($resql);
 
 					// Build the new ref
-					$ref = $prefixt . $ref . sprintf("%03d", (intval($row[0]) + 1));
+					$ref = $prefixt . $ref . sprintf("%03d", (intval($row[0] ?? 0) + 1));
 
 					// $conf->abc->dir_output may be:
 					// /home/ldestailleur/git/dolibarr_15.0/documents/abc/
@@ -1476,12 +1523,13 @@ class BonPrelevement extends CommonObject
 
 				// Add lines for the direct debit or crdit transfer
 				if (count($factures_prev) > 0) {
-					foreach ($factures_prev as $fac) {	// Add a link in database for each invoice ro salary
+					foreach ($factures_prev as $fac) {	// Add a link in database for each invoice or salary
 						/*
 						 * Add standing order. This add record into llx_prelevement_lignes and llx_prelevement
+						 * The llx_prelevement_ligne will then be read to build the XML SEPA file.
 						 *
-						 * $fac[0] : invoice_id
-						 * $fac[1] : ???
+						 * $fac[0] : invoice or salary id
+						 * $fac[1] : id of payment request (rowid in llx_prelevement_demande)
 						 * $fac[2] : third party id
 						 * $fac[3] : banque
 						 * $fac[4] : guichet
@@ -1497,7 +1545,7 @@ class BonPrelevement extends CommonObject
 						 * $fac[14] : rum
 						 * $fac[15] : soc_rib_id (id bank account preselected for direct debit or credit transfer)
 						 */
-						$ri = $this->AddFacture(
+						$ri = $this->addWithdrawDetail(
 							$fac[0],
 							$fac[2],
 							$fac[8],
@@ -1510,7 +1558,8 @@ class BonPrelevement extends CommonObject
 							$sourcetype,
 							$fac[10],
 							$fac[11],
-							$fac[14]
+							$fac[14],
+							$fac[1]
 						);
 
 						if ($ri != 0) {
@@ -1567,7 +1616,7 @@ class BonPrelevement extends CommonObject
 					if ($sourcetype == 'salary') {
 						$userid = $this->context['factures_prev'][0][2];
 					}
-					$result = $this->generate($format, $executiondate, $type, $fk_bank_account, $userid, (int) $thirdpartyBANId);
+					$result = $this->generate($format, $executiondate, $type, $fk_bank_account, $userid, 0);
 					if ($result < 0) {
 						//var_dump($this->error);
 						//var_dump($this->invoice_in_error);
@@ -1595,10 +1644,8 @@ class BonPrelevement extends CommonObject
 			}
 
 			if (!$error && !$notrigger) {
-				$triggerName = 'DIRECT_DEBIT_ORDER_CREATE';
-				if ($type != 'bank-transfer') {
-					$triggerName = 'CREDIT_TRANSFER_ORDER_CREATE';
-				}
+				$triggerName = ($type == 'bank-transfer') ? 'CREDIT_TRANSFER_ORDER_CREATE' : 'DIRECT_DEBIT_ORDER_CREATE';
+				$this->amount = $this->total;
 
 				// Call trigger
 				$result = $this->call_trigger($triggerName, $user);
@@ -1636,10 +1683,7 @@ class BonPrelevement extends CommonObject
 		$resql1 = $resql2 = $resql3 = $resql4 = 0;
 
 		if (!$notrigger) {
-			$triggername = 'DIRECT_DEBIT_ORDER_DELETE';
-			if ($this->type == 'bank-transfer') {
-				$triggername = 'PAYMENTBYBANKTRANFER_DELETE';
-			}
+			$triggername = ($this->type == 'bank-transfer') ? 'CREDIT_TRANSFER_ORDER_DELETE' : 'DIRECT_DEBIT_ORDER_DELETE';
 			// Call trigger
 			$result = $this->call_trigger($triggername, $user);
 			if ($result < 0) {
@@ -1822,7 +1866,7 @@ class BonPrelevement extends CommonObject
 		}
 
 		$sql = "DELETE FROM " . MAIN_DB_PREFIX . "notify_def";
-		$sql .= " WHERE fk_user=" . ((int) $userid) . " AND fk_action='" . $this->db->escape($action) . "'";
+		$sql .= " WHERE fk_user = " . ((int) $userid) . " AND fk_action = " . ((int) $action);
 
 		if ($this->db->query($sql)) {
 			return 0;
@@ -1854,8 +1898,8 @@ class BonPrelevement extends CommonObject
 		if ($this->deleteNotification($user, $action) == 0) {
 			$now = dol_now();
 
-			$sql = "INSERT INTO " . MAIN_DB_PREFIX . "notify_def (datec,fk_user, fk_soc, fk_contact, fk_action)";
-			$sql .= " VALUES ('" . $this->db->idate($now) . "', " . ((int) $userid) . ", 'NULL', 'NULL', '" . $this->db->escape($action) . "')";
+			$sql = "INSERT INTO " . MAIN_DB_PREFIX . "notify_def (datec, fk_user, fk_soc, fk_contact, fk_action)";
+			$sql .= " VALUES ('" . $this->db->idate($now) . "', " . ((int) $userid) . ", NULL, NULL, " . ((int) $action) . ")";
 
 			dol_syslog("adnotiff: " . $sql);
 			if ($this->db->query($sql)) {
@@ -1877,17 +1921,31 @@ class BonPrelevement extends CommonObject
 	 * - Others countries: Warning message
 	 * File is generated with name this->filename
 	 *
-	 * @param   string  $format				FRST, RCUR or ALL
+	 * @param   string  $format				FRST, RCUR, OOFF or FNAL
 	 * @param 	int 	$executiondate		Timestamp date to execute transfer
 	 * @param	string	$type				'direct-debit' or 'bank-transfer'
 	 * @param   int     $fk_bank_account	Bank account ID the receipt is generated for. Will use the ID into the setup of module Direct Debit or Credit Transfer if 0.
 	 * @param   int  	$forsalary          If the SEPA is to pay salaries
-	 * @param   int  	$thirdpartyBANId	If defined, will use this ID to get the RIB. Otherwise, the first default BAN of thirdparty will be taken.
+	 * @param   int  	$thirdpartyBANId	If defined, will use this ID to get the RIB. Otherwise, the BAN of request will be used. If not defined, the first default BAN of thirdparty will be taken.
 	 * @return	int							>=0 if OK, <0 if KO
 	 */
-	public function generate(string $format = 'ALL', int $executiondate = 0, string $type = 'direct-debit', int $fk_bank_account = 0, int $forsalary = 0, int $thirdpartyBANId = 0)
+	public function generate(string $format = 'FRST', int $executiondate = 0, string $type = 'direct-debit', int $fk_bank_account = 0, int $forsalary = 0, int $thirdpartyBANId = 0)
 	{
 		global $conf, $langs, $mysoc;
+
+		if ($type == 'bank-transfer') {
+			$this->sepa_schema_version = (getDolGlobalString('PAYMENTBYBANKTRANSFER_SEPA_SCHEMA_VERSION') == '9' ? '9' : '3');
+		} else {
+			$this->sepa_schema_version = (getDolGlobalString('PRELEVEMENT_SEPA_SCHEMA_VERSION') == '8' ? '8' : '2');
+		}
+
+		if ($type !== 'bank-transfer') {
+			$format = strtoupper($format);
+			if (!in_array($format, array('FRST', 'RCUR', 'OOFF', 'FNAL'), true)) {
+				$this->error = 'ErrorBadParametersForDirectDebitFileCreate';
+				return -1;
+			}
+		}
 
 		//TODO: Optimize code to read lines in a single function
 
@@ -1940,8 +1998,10 @@ class BonPrelevement extends CommonObject
 				 */
 
 				$sql = "SELECT soc.rowid as socid, soc.code_client as code, soc.address, soc.zip, soc.town, c.code as country_code,";
-				$sql .= " pl.client_nom as nom, pl.code_banque as cb, pl.code_guichet as cg, pl.number as cc, pl.amount as somme,";
-				$sql .= " f.ref as reffac, p.fk_facture as idfac,";
+				//$sql .= " pl.code_banque as cb, pl.code_guichet as cg, pl.number as cc, ";
+				$sql .= " pl.client_nom as nom, pl.amount as somme, pl.fk_prelevement_demande,";
+				$sql .= " f.ref as reffac,";
+				$sql .= " p.fk_facture as idfac, p.rowid as pid,";
 				$sql .= " rib.rowid, rib.datec, rib.iban_prefix as iban, rib.bic as bic, rib.rowid as drum, rib.rum, rib.date_rum";
 				$sql .= " FROM";
 				$sql .= " " . MAIN_DB_PREFIX . "prelevement_lignes as pl,";
@@ -1981,10 +2041,39 @@ class BonPrelevement extends CommonObject
 						}
 						$cachearraytotestduplicate[$obj->idfac] = $obj->rowid;
 
+						// Get the default value
 						$daterum = (!empty($obj->date_rum)) ? $this->db->jdate($obj->date_rum) : $this->db->jdate($obj->datec);
 						$iban = dolDecrypt($obj->iban);
+						$bic = $obj->bic;
+						$drum = $obj->drum;
+						$rum = $obj->rum;
 
-						$fileDebiteurSection .= $this->EnregDestinataireSEPA($obj->code, $obj->nom, $obj->address, $obj->zip, $obj->town, $obj->country_code, $obj->cb, $obj->cg, $obj->cc, $obj->somme, $obj->reffac, $obj->idfac, $iban, $obj->bic, $daterum, $obj->drum, $obj->rum, $type);
+						// But if a force bank account is defined, we use it instead
+						if (!empty($obj->fk_prelevement_demande)) {
+							$companybankaccountid = 0;
+
+							$sqltmp = "SELECT fk_societe_rib FROM ".MAIN_DB_PREFIX."prelevement_demande";
+							$sqltmp .= " WHERE rowid = ".((int) $obj->fk_prelevement_demande);
+
+							$resqltmp = $this->db->query($sqltmp);
+
+							$objtmp = $this->db->fetch_object($resqltmp);
+							if ($objtmp) {
+								$companybankaccountid = (int) $objtmp->fk_societe_rib;
+							}
+
+							$bankaccount = new CompanyBankAccount($this->db);
+							$bankaccount->fetch($companybankaccountid);
+							if ($bankaccount->id > 0) {
+								$daterum = (!empty($bankaccount->date_rum) ? $bankaccount->date_rum : $bankaccount->datec);	// Same fallback as the default bank account, or <DtOfSgntr> is empty
+								$iban = $bankaccount->iban;
+								$bic = $bankaccount->bic;
+								$drum = $bankaccount->id;
+								$rum = $bankaccount->rum;
+							}
+						}
+
+						$fileDebiteurSection .= $this->EnregDestinataireSEPA($obj->code, $obj->nom, $obj->address, $obj->zip, $obj->town, $obj->country_code, '', '', '', $obj->somme, $obj->reffac, $obj->idfac, $iban, $bic, $daterum, (string) $drum, $rum, $type);
 
 						$this->total += $obj->somme;
 						$i++;
@@ -2010,7 +2099,9 @@ class BonPrelevement extends CommonObject
 				 */
 				// SEPA File Header
 				fwrite($this->file, '<' . '?xml version="1.0" encoding="UTF-8" standalone="yes"?' . '>' . $CrLf);
-				fwrite($this->file, '<Document xmlns="urn:iso:std:iso:20022:tech:xsd:pain.008.001.02" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' . $CrLf);
+				$sepaSchemaVersion = $this->sepa_schema_version;
+				$sepaNamespace = 'urn:iso:std:iso:20022:tech:xsd:pain.008.001.0' . $sepaSchemaVersion;
+				fwrite($this->file, '<Document xmlns="' . $sepaNamespace . '" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' . $CrLf);
 				fwrite($this->file, '	<CstmrDrctDbtInitn>' . $CrLf);
 				// SEPA Group header
 				fwrite($this->file, '		<GrpHdr>' . $CrLf);
@@ -2019,7 +2110,7 @@ class BonPrelevement extends CommonObject
 				fwrite($this->file, '			<NbOfTxs>' . $i . '</NbOfTxs>' . $CrLf);
 				fwrite($this->file, '			<CtrlSum>' . $this->total . '</CtrlSum>' . $CrLf);
 				fwrite($this->file, '			<InitgPty>' . $CrLf);
-				fwrite($this->file, '				<Nm>' . dolEscapeXML(strtoupper(dol_string_nospecial(dol_string_unaccent($this->raison_sociale), ' '))) . '</Nm>' . $CrLf);
+				fwrite($this->file, '				<Nm>' . self::sepaEscapeXML(strtoupper(dol_string_nospecial(dol_string_unaccent($this->raison_sociale), ' '))) . '</Nm>' . $CrLf);
 				fwrite($this->file, '				<Id>' . $CrLf);
 				fwrite($this->file, '				    <PrvtId>' . $CrLf);
 				fwrite($this->file, '					<Othr>' . $CrLf);
@@ -2068,8 +2159,10 @@ class BonPrelevement extends CommonObject
 				 */
 				if (!empty($forsalary)) {
 					$sql = "SELECT u.rowid as userId, u.address, u.zip, u.town, c.code as country_code, CONCAT(u.firstname,' ',u.lastname) as nom,";
-					$sql .= " pl.code_banque as cb, pl.code_guichet as cg, pl.number as cc, pl.amount as somme,";
-					$sql .= " s.ref as reffac, p.fk_salary as idfac,";
+					//$sql .= " pl.code_banque as cb, pl.code_guichet as cg, pl.number as cc, ";
+					$sql .= " pl.client_nom as nom, pl.amount as somme, pl.fk_prelevement_demande,";
+					$sql .= " s.ref as reffac,";
+					$sql .= " p.fk_salary as idfac, '' as code, '' as fac_ref_supplier,";	// code and fac_ref_supplier are read for supplier invoices only
 					$sql .= " rib.rowid, rib.datec, rib.iban_prefix as iban, rib.bic as bic, rib.rowid as drum, '' as rum, '' as date_rum";
 					$sql .= " FROM";
 					$sql .= " " . MAIN_DB_PREFIX . "prelevement_lignes as pl,";
@@ -2085,9 +2178,11 @@ class BonPrelevement extends CommonObject
 					$sql .= " AND rib.fk_user = s.fk_user";
 				} else {
 					$sql = "SELECT soc.rowid as socid, soc.code_client as code, soc.address, soc.zip, soc.town, c.code as country_code,";
-					$sql .= " pl.client_nom as nom, pl.code_banque as cb, pl.code_guichet as cg, pl.number as cc, pl.amount as somme,";
-					$sql .= " f.ref as reffac, f.ref_supplier as fac_ref_supplier, p.fk_facture_fourn as idfac,";
-					$sql .= " rib.rowid, rib.datec, rib.iban_prefix as iban, rib.bic as bic, rib.rowid as drum, rib.rum, rib.date_rum";
+					//$sql .= " pl.code_banque as cb, pl.code_guichet as cg, pl.number as cc, ";
+					$sql .= " pl.client_nom as nom, pl.amount as somme, pl.fk_prelevement_demande,";
+					$sql .= " f.ref as reffac, f.ref_supplier as fac_ref_supplier, f.payment_reference,";
+					$sql .= " p.fk_facture_fourn as idfac,";
+					$sql .= " rib.rowid, rib.datec, rib.iban_prefix as iban, rib.bic as bic, rib.rowid as drum, rib.rum, rib.date_rum, rib.payment_reference as rib_payment_reference";
 					$sql .= " FROM";
 					$sql .= " " . MAIN_DB_PREFIX . "prelevement_lignes as pl,";
 					$sql .= " " . MAIN_DB_PREFIX . "facture_fourn as f,";
@@ -2110,6 +2205,15 @@ class BonPrelevement extends CommonObject
 				// Define $fileCrediteurSection. One section DrctDbtTxInf per invoice.
 				$nbtotalDrctDbtTxInf = -1;
 
+				require_once DOL_DOCUMENT_ROOT . '/societe/class/companybankaccount.class.php';
+
+				$mycountry = explode(':', getDolGlobalString('MAIN_INFO_SOCIETE_COUNTRY'));
+				if ($this->sepa_schema_version == '9' && !$this->isSEPAPostalAddressComplete(getDolGlobalString('MAIN_INFO_SOCIETE_TOWN'), $mycountry[1] ?? '')) {
+					$langs->load('withdrawals');
+					$this->invoice_in_error['mysoc'] = str_replace('{s}', '<a href="'.DOL_URL_ROOT.'/admin/company.php">'.dol_escape_htmltag($mysoc->name).'</a>', $langs->trans('ErrorCreditTransferAddressIncomplete', '{s}'));
+					$result = -2;
+				}
+
 				$resql = $this->db->query($sql);
 				if ($resql) {
 					$cachearraytotestduplicate = array();
@@ -2117,22 +2221,68 @@ class BonPrelevement extends CommonObject
 					$num = $this->db->num_rows($resql);
 					while ($i < $num) {
 						$obj = $this->db->fetch_object($resql);
+
+						// Test to avoid duplicate default IBAN, to ask user to clean its data
 						if (!empty($cachearraytotestduplicate[$obj->idfac])) {
 							$this->error = $langs->trans('ErrorCompanyHasDuplicateDefaultBAN', $obj->socid);
 							$this->invoice_in_error[$obj->idfac] = $this->error;
 							$result = -2;
 							break;
 						}
+
 						$cachearraytotestduplicate[$obj->idfac] = $obj->rowid;
 
+						// Get the default value
 						$daterum = (!empty($obj->date_rum)) ? $this->db->jdate($obj->date_rum) : $this->db->jdate($obj->datec);
 						$iban = dolDecrypt($obj->iban);
+						$bic = $obj->bic;
+						$drum = $obj->drum;
+						$rum = $obj->rum;
+						$ribpaymentref = (string) ($obj->rib_payment_reference ?? '');
+
+						// But if a force bank account is defined, we use it instead
+						if (!empty($obj->fk_prelevement_demande)) {
+							$companybankaccountid = 0;
+
+							$sqltmp = "SELECT fk_societe_rib FROM ".MAIN_DB_PREFIX."prelevement_demande";
+							$sqltmp .= " WHERE rowid = ".((int) $obj->fk_prelevement_demande);
+
+							$resqltmp = $this->db->query($sqltmp);
+
+							$objtmp = $this->db->fetch_object($resqltmp);
+							if ($objtmp) {
+								$companybankaccountid = (int) $objtmp->fk_societe_rib;
+							}
+
+							$bankaccount = new CompanyBankAccount($this->db);
+							$bankaccount->fetch($companybankaccountid);
+							if ($bankaccount->id > 0) {
+								$daterum = (!empty($bankaccount->date_rum) ? $bankaccount->date_rum : $bankaccount->datec);	// Same fallback as the default bank account, or <DtOfSgntr> is empty
+								$iban = $bankaccount->iban;
+								$bic = $bankaccount->bic;
+								$drum = $bankaccount->id;
+								$rum = $bankaccount->rum;
+								$ribpaymentref = (string) $bankaccount->payment_reference;
+							}
+						}
+
 						$refobj = $obj->reffac;
 						if (empty($refobj) && !empty($forsalary)) {	// If ref of salary not defined, we force a value
 							$refobj = "SAL" . $obj->idfac;
 						}
 
-						$fileCrediteurSection .= $this->EnregDestinataireSEPA($obj->code, $obj->nom, $obj->address, $obj->zip, $obj->town, $obj->country_code, $obj->cb, $obj->cg, $obj->cc, $obj->somme, $refobj, $obj->idfac, $iban, $obj->bic, $daterum, $obj->drum, $obj->rum, $type, $obj->fac_ref_supplier);
+						$paymentref = '';
+						if (empty($forsalary)) {
+							$paymentref = (string) (empty($obj->payment_reference) ? $ribpaymentref : $obj->payment_reference);
+						}
+
+						$errorsofline = $this->getCreditTransferLineErrors($obj, $iban, $paymentref, !empty($forsalary));
+						if (count($errorsofline)) {
+							$this->invoice_in_error = array_merge($this->invoice_in_error, $errorsofline);
+							$result = -2;
+						}
+
+						$fileCrediteurSection .= $this->EnregDestinataireSEPA($obj->code, $obj->nom, $obj->address, $obj->zip, $obj->town, $obj->country_code, '', '', '', $obj->somme, $refobj, $obj->idfac, $iban, $bic, $daterum, (string) $drum, $rum, $type, $obj->fac_ref_supplier, $paymentref);
 
 						$this->total += $obj->somme;
 						$i++;
@@ -2157,7 +2307,7 @@ class BonPrelevement extends CommonObject
 				 */
 				// SEPA File Header
 				fwrite($this->file, '<' . '?xml version="1.0" encoding="UTF-8" standalone="yes"?' . '>' . $CrLf);
-				fwrite($this->file, '<Document xmlns="urn:iso:std:iso:20022:tech:xsd:pain.001.001.03" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' . $CrLf);
+				fwrite($this->file, '<Document xmlns="urn:iso:std:iso:20022:tech:xsd:pain.001.001.0' . $this->sepa_schema_version . '" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' . $CrLf);
 				fwrite($this->file, '	<CstmrCdtTrfInitn>' . $CrLf);
 				// SEPA Group header
 				fwrite($this->file, '		<GrpHdr>' . $CrLf);
@@ -2166,14 +2316,20 @@ class BonPrelevement extends CommonObject
 				fwrite($this->file, '			<NbOfTxs>' . $i . '</NbOfTxs>' . $CrLf);
 				fwrite($this->file, '			<CtrlSum>' . $this->total . '</CtrlSum>' . $CrLf);
 				fwrite($this->file, '			<InitgPty>' . $CrLf);
-				fwrite($this->file, '				<Nm>' . dolEscapeXML(strtoupper(dol_string_nospecial(dol_string_unaccent($this->raison_sociale), ' '))) . '</Nm>' . $CrLf);
-				fwrite($this->file, '				<Id>' . $CrLf);
-				fwrite($this->file, '				    <PrvtId>' . $CrLf);
-				fwrite($this->file, '					<Othr>' . $CrLf);
-				fwrite($this->file, '						<Id>' . $this->emetteur_ics . '</Id>' . $CrLf);
-				fwrite($this->file, '					</Othr>' . $CrLf);
-				fwrite($this->file, '				    </PrvtId>' . $CrLf);
-				fwrite($this->file, '				</Id>' . $CrLf);
+				$initiatingpartyname = strtoupper(dol_string_nospecial(dol_string_unaccent($this->raison_sociale), ' '));
+				if ($this->sepa_schema_version == '9') {
+					$initiatingpartyname = dol_trunc($initiatingpartyname, 70, 'right', 'UTF-8', 1);
+				}
+				fwrite($this->file, '				<Nm>' . self::sepaEscapeXML($initiatingpartyname) . '</Nm>' . $CrLf);
+				if ($this->sepa_schema_version != '9' || !empty($this->emetteur_ics)) {
+					fwrite($this->file, '				<Id>' . $CrLf);
+					fwrite($this->file, '				    <PrvtId>' . $CrLf);
+					fwrite($this->file, '					<Othr>' . $CrLf);
+					fwrite($this->file, '						<Id>' . $this->emetteur_ics . '</Id>' . $CrLf);
+					fwrite($this->file, '					</Othr>' . $CrLf);
+					fwrite($this->file, '				    </PrvtId>' . $CrLf);
+					fwrite($this->file, '				</Id>' . $CrLf);
+				}
 				fwrite($this->file, '			</InitgPty>' . $CrLf);
 				fwrite($this->file, '		</GrpHdr>' . $CrLf);
 				// SEPA File Emetteur (mycompany)
@@ -2260,6 +2416,23 @@ class BonPrelevement extends CommonObject
 
 
 	/**
+	 * Restrict a string to the SEPA Latin character set then escape it for XML.
+	 * Allowed chars are: a-z A-Z 0-9 / - ? : ( ) . , ' + and space. '&' is converted into '+', other chars into space.
+	 * The input string is expected to be already unaccented.
+	 *
+	 * @param	string	$str	String to clean
+	 * @return	string			String compliant with SEPA character set, escaped for XML
+	 */
+	public static function sepaEscapeXML($str)
+	{
+		$str = str_replace('&', '+', (string) $str);
+		$str = preg_replace('/[^a-zA-Z0-9\/\-\?:\(\)\.,\'\+ ]/', ' ', $str);
+		$str = trim(preg_replace('/ {2,}/', ' ', $str));
+
+		return dolEscapeXML($str);
+	}
+
+	/**
 	 * Generate dynamically a RUM number for a customer bank account
 	 *
 	 * @param	string		$row_code_client	Customer code (soc.code_client)
@@ -2273,10 +2446,126 @@ class BonPrelevement extends CommonObject
 
 		$pre = substr(dol_string_nospecial(dol_string_unaccent($langs->transnoentitiesnoconv('RUM'))), 0, 3); // Must always be on 3 char ('RUM' or 'UMR'. This is a protection against bad translation)
 
-		// 3 char + '-' + 12 + '-' + id + '-' + code 		Must be lower than 32.
-		return $pre . '-' . dol_print_date($row_datec, 'dayhourlogsmall') . '-' . dol_trunc((string) $row_drum . ($row_code_client ? '-' . $row_code_client : ''), 13, 'right', 'UTF-8', 1);
+		// 3 char + '-' + 10 (yymmddHHMM) + '-' + id + '-' + code. Must be under 32 (SEPA char limit for MndtId is however 35).
+		return $pre . '-' . dol_print_date($row_datec, 'dayhourlogsmall') . '-' . dol_trunc((string) $row_drum . ($row_code_client ? '-' . $row_code_client : ''), 17, 'right', 'UTF-8', 1);
 	}
 
+
+	/**
+	 * 	Build the SEPA postal address block (<PstlAdr>) in the hybrid format required by
+	 * 	ISO 20022 usage guidelines (EPC153-22 v2.1, mandatory in the EU from November 15, 2026):
+	 * 	structured elements (PstCd, TwnNm, Ctry) combined with a single AdrLine for the street.
+	 * 	Elements are output in the order imposed by the XSD PostalAddress6 (pain.001.001.03 / pain.008.001.02)
+	 * 	and PostalAddress24 (pain.001.001.09): PstCd?, TwnNm, Ctry, AdrLine?.
+	 * 	For pain.001.001.09, a street longer than 70 chars continues on a second AdrLine.
+	 * 	TwnNm and Ctry are mandatory inside PstlAdr: when the town or the country code is empty,
+	 * 	the whole block is omitted (this method returns an empty string) and a warning is logged.
+	 * 	PstCd is output only when the zip is not empty, and AdrLine only when the address is not empty.
+	 *
+	 *	@param	string	$address			Street address (into AdrLine, max 70 chars)
+	 *	@param	string	$zip				ZIP code (into PstCd, max 16 chars, optional)
+	 *	@param	string	$town				Town name (into TwnNm, max 35 chars, mandatory else block omitted)
+	 *	@param	string	$country_code		Country code ISO 3166-1 alpha 2 (into Ctry, mandatory else block omitted)
+	 *  @param	string	$indent				Indentation string used for the PstlAdr tag
+	 *  @param	string	$CrLf				End of line character
+	 *	@return	string						XML string of the PstlAdr block, or '' when the block must be omitted
+	 */
+	public function buildSEPAPostalAddressXML($address, $zip, $town, $country_code, $indent, $CrLf)
+	{
+		$town = dol_string_nospecial(dol_string_unaccent((string) $town), ' ');
+		$country_code = trim((string) $country_code);
+
+		$missingelements = array();
+		if (trim($town) == '') {
+			$missingelements[] = 'town';
+		}
+		if ($country_code == '') {
+			$missingelements[] = 'country code';
+		}
+		if (count($missingelements) > 0) {
+			// TwnNm and Ctry are mandatory inside PstlAdr: omit the whole block and warn when one of them is empty
+			dol_syslog('buildSEPAPostalAddressXML: PstlAdr block omitted because the '.implode(' and the ', $missingelements).' is empty.', LOG_WARNING);
+			return '';
+		}
+
+		$XML_ADR = $indent . '<PstlAdr>' . $CrLf;
+		$zip = dol_string_nospecial(dol_string_unaccent((string) $zip), ' ');
+		if (trim($zip) != '') {
+			$XML_ADR .= $indent . '	<PstCd>' . self::sepaEscapeXML(dol_trunc($zip, 16, 'right', 'UTF-8', 1)) . '</PstCd>' . $CrLf;
+		}
+		$XML_ADR .= $indent . '	<TwnNm>' . self::sepaEscapeXML(dol_trunc($town, 35, 'right', 'UTF-8', 1)) . '</TwnNm>' . $CrLf;
+		$XML_ADR .= $indent . '	<Ctry>' . dolEscapeXML($country_code) . '</Ctry>' . $CrLf;
+		$addressline1 = strtr((string) $address, array(chr(13) => ", ", chr(10) => ""));
+		if (trim($addressline1)) {
+			$addressline = dol_string_nospecial(dol_string_unaccent($addressline1), ' ');
+			if ($this->sepa_schema_version == '9') {
+				$addresslines = explode("\n", wordwrap($addressline, 70, "\n", true));
+				$XML_ADR .= $indent . '	<AdrLine>' . self::sepaEscapeXML($addresslines[0]) . '</AdrLine>' . $CrLf;
+				if (!empty($addresslines[1])) {
+					$XML_ADR .= $indent . '	<AdrLine>' . self::sepaEscapeXML($addresslines[1]) . '</AdrLine>' . $CrLf;
+				}
+			} else {
+				$XML_ADR .= $indent . '	<AdrLine>' . self::sepaEscapeXML(dol_trunc($addressline, 70, 'right', 'UTF-8', 1)) . '</AdrLine>' . $CrLf;
+			}
+		}
+		$XML_ADR .= $indent . '</PstlAdr>' . $CrLf;
+
+		return $XML_ADR;
+	}
+
+	/**
+	 *	Return if an address has the town and the country that a SEPA postal address block requires.
+	 *
+	 *	@param	string	$town				Town name
+	 *	@param	string	$country_code		Country code ISO 3166-1 alpha 2
+	 *	@return	bool
+	 */
+	public function isSEPAPostalAddressComplete($town, $country_code)
+	{
+		return trim(dol_string_nospecial(dol_string_unaccent((string) $town), ' ')) != '' && trim((string) $country_code) != '';
+	}
+
+	/**
+	 *	Return what prevents a line from being sent in the credit transfer file, keyed by the third party, employee or invoice to fix.
+	 *
+	 *	@param	stdClass	$obj			Line read by generate()
+	 *	@param	string		$iban			IBAN of the beneficiary
+	 *	@param	string		$paymentref		Payment reference given by the beneficiary
+	 *	@param	bool		$forsalary		True when the line pays a salary
+	 *	@return	array<string,string>		Error messages with a link to the record to fix
+	 */
+	private function getCreditTransferLineErrors($obj, $iban, $paymentref, $forsalary)
+	{
+		global $langs;
+
+		include_once DOL_DOCUMENT_ROOT.'/core/lib/functions_ch.lib.php';
+		include_once DOL_DOCUMENT_ROOT.'/core/lib/functions_creditorref.lib.php';
+
+		$langs->load('withdrawals');
+
+		$errors = array();
+
+		if ($this->sepa_schema_version == '9' && !$this->isSEPAPostalAddressComplete($obj->town, $obj->country_code)) {
+			if ($forsalary) {
+				$link = '<a href="'.DOL_URL_ROOT.'/user/card.php?id='.((int) $obj->userId).'&action=edit">'.dol_escape_htmltag($obj->nom).'</a>';
+				$errors['user'.$obj->userId] = str_replace('{s}', $link, $langs->trans('ErrorCreditTransferAddressIncomplete', '{s}'));
+			} else {
+				$link = '<a href="'.DOL_URL_ROOT.'/societe/card.php?socid='.((int) $obj->socid).'&action=edit">'.dol_escape_htmltag($obj->nom).'</a>';
+				$errors['soc'.$obj->socid] = str_replace('{s}', $link, $langs->trans('ErrorCreditTransferAddressIncomplete', '{s}'));
+			}
+		}
+
+		if (!$forsalary) {
+			$link = '<a href="'.DOL_URL_ROOT.'/fourn/facture/card.php?facid='.((int) $obj->idfac).'">'.dol_escape_htmltag($obj->reffac).'</a>';
+			if (dolCHIsQRIBAN($iban) && !dolCHQRReferenceIsValid($paymentref)) {
+				$errors['invoice'.$obj->idfac] = str_replace('{s}', $link, $langs->trans('ErrorCreditTransferQRIBANNeedsQRReference', '{s}'));
+			} elseif (!dolCHIsQRIBAN($iban) && dolPayRefDetectScheme($paymentref) == 'QRR') {
+				$errors['invoice'.$obj->idfac] = str_replace('{s}', $link, $langs->trans('ErrorCreditTransferQRReferenceNeedsQRIBAN', '{s}'));
+			}
+		}
+
+		return $errors;
+	}
 
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
 	/**
@@ -2376,10 +2665,11 @@ class BonPrelevement extends CommonObject
 	 * 	@param	string		$row_rum			rib.rum Rum defined on company bank account
 	 *  @param	string		$type				'direct-debit' or 'bank-transfer'
 	 *  @param  string      $row_comment		A free text string for the Unstructured data field
+	 *  @param  string      $row_paymentref		Structured reference (QRR or RF) given by the beneficiary of a credit transfer
 	 *	@return	string							Return string with SEPA part DrctDbtTxInf
 	 *  @see EnregDestinataire()
 	 */
-	public function EnregDestinataireSEPA($row_code_client, $row_nom, $row_address, $row_zip, $row_town, $row_country_code, $row_cb, $row_cg, $row_cc, $row_somme, $row_ref, $row_idfac, $row_iban, $row_bic, $row_datec, $row_drum, $row_rum, $type = 'direct-debit', $row_comment = '')
+	public function EnregDestinataireSEPA($row_code_client, $row_nom, $row_address, $row_zip, $row_town, $row_country_code, $row_cb, $row_cg, $row_cc, $row_somme, $row_ref, $row_idfac, $row_iban, $row_bic, $row_datec, $row_drum, $row_rum, $type = 'direct-debit', $row_comment = '', $row_paymentref = '')
 	{
 		// phpcs:enable
 		global $conf, $mysoc, $hookmanager;
@@ -2423,7 +2713,7 @@ class BonPrelevement extends CommonObject
 				$XML_DEBITOR .= '			<DrctDbtTxInf>' . $CrLf;
 				$XML_DEBITOR .= '				<PmtId>' . $CrLf;
 				// Add EndToEndId. Must be a unique ID for each payment (for example by including bank, buyer or seller, date, checksum)
-				$XML_DEBITOR .= '					<EndToEndId>' . ((getDolGlobalString('PRELEVEMENT_END_TO_END') != "") ? $conf->global->PRELEVEMENT_END_TO_END : ('DD-' . dol_trunc($row_idfac . '-' . $row_ref, 20, 'right', 'UTF-8', 1)) . '-' . $Rowing) . '</EndToEndId>' . $CrLf; // ISO20022 states that EndToEndId has a MaxLength of 35 characters
+				$XML_DEBITOR .= '					<EndToEndId>' . ((getDolGlobalString('PRELEVEMENT_END_TO_END') != "") ? getDolGlobalString('PRELEVEMENT_END_TO_END') : ('DD-' . dol_trunc($row_idfac . '-' . $row_ref, 20, 'right', 'UTF-8', 1)) . '-' . $Rowing) . '</EndToEndId>' . $CrLf; // ISO20022 states that EndToEndId has a MaxLength of 35 characters
 				$XML_DEBITOR .= '				</PmtId>' . $CrLf;
 				$XML_DEBITOR .= '				<InstdAmt Ccy="EUR">' . $row_somme . '</InstdAmt>' . $CrLf;
 				$XML_DEBITOR .= '				<DrctDbtTx>' . $CrLf;
@@ -2436,23 +2726,13 @@ class BonPrelevement extends CommonObject
 				$XML_DEBITOR .= '				<DbtrAgt>' . $CrLf;
 				$XML_DEBITOR .= '					<FinInstnId>' . $CrLf;
 				if (getDolGlobalInt('WITHDRAWAL_WITHOUT_BIC') == 0) {
-					$XML_DEBITOR .= '						<BIC>' . $row_bic . '</BIC>' . $CrLf;
+					$XML_DEBITOR .= '						' . ($this->sepa_schema_version == '8' ? '<BICFI>' : '<BIC>') . $row_bic . ($this->sepa_schema_version == '8' ? '</BICFI>' : '</BIC>') . $CrLf;
 				}
 				$XML_DEBITOR .= '					</FinInstnId>' . $CrLf;
 				$XML_DEBITOR .= '				</DbtrAgt>' . $CrLf;
 				$XML_DEBITOR .= '				<Dbtr>' . $CrLf;
-				$XML_DEBITOR .= '					<Nm>' . dolEscapeXML(strtoupper(dol_string_nospecial(dol_string_unaccent($row_nom), ' '))) . '</Nm>' . $CrLf;
-				$XML_DEBITOR .= '					<PstlAdr>' . $CrLf;
-				$XML_DEBITOR .= '						<Ctry>' . $row_country_code . '</Ctry>' . $CrLf;
-				$addressline1 = strtr($row_address, array(chr(13) => ", ", chr(10) => ""));
-				$addressline2 = strtr($row_zip . (($row_zip && $row_town) ? ' ' : '') . (string) $row_town, array(chr(13) => ", ", chr(10) => ""));
-				if (trim($addressline1)) {
-					$XML_DEBITOR .= '						<AdrLine>' . dolEscapeXML(dol_trunc(dol_string_nospecial(dol_string_unaccent($addressline1), ' '), 70, 'right', 'UTF-8', 1)) . '</AdrLine>' . $CrLf;
-				}
-				if (trim($addressline2)) {
-					$XML_DEBITOR .= '						<AdrLine>' . dolEscapeXML(dol_trunc(dol_string_nospecial(dol_string_unaccent($addressline2), ' '), 70, 'right', 'UTF-8', 1)) . '</AdrLine>' . $CrLf;
-				}
-				$XML_DEBITOR .= '					</PstlAdr>' . $CrLf;
+				$XML_DEBITOR .= '					<Nm>' . self::sepaEscapeXML(strtoupper(dol_string_nospecial(dol_string_unaccent($row_nom), ' '))) . '</Nm>' . $CrLf;
+				$XML_DEBITOR .= $this->buildSEPAPostalAddressXML($row_address, $row_zip, $row_town, $row_country_code, "\t\t\t\t\t", $CrLf);
 				$XML_DEBITOR .= '				</Dbtr>' . $CrLf;
 				$XML_DEBITOR .= '				<DbtrAcct>' . $CrLf;
 				$XML_DEBITOR .= '					<Id>' . $CrLf;
@@ -2461,18 +2741,53 @@ class BonPrelevement extends CommonObject
 				$XML_DEBITOR .= '				</DbtrAcct>' . $CrLf;
 				$XML_DEBITOR .= '				<RmtInf>' . $CrLf;
 
-				// Structured data for Belgium
-				if (getDolGlobalString('INVOICE_PAYMENT_ENABLE_STRUCTURED_COMMUNICATION') && $mysoc->country_code == 'BE') {
+				// Structured payment reference, see core/lib/paymentref.lib.php
+				include_once DOL_DOCUMENT_ROOT . '/core/lib/functions_creditorref.lib.php';
+
+				$invoicestatic = new Facture($this->db);
+				$invoicestatic->fetch($row_idfac);
+
+				$paymentref = empty($invoicestatic->payment_reference) ? '' : (string) $invoicestatic->payment_reference;
+
+				// Invoices issued before the reference was stored still get one here
+				if ($paymentref === '' && getDolGlobalString('INVOICE_PAYMENT_ENABLE_STRUCTURED_COMMUNICATION') && $mysoc->country_code == 'BE') {
 					include_once DOL_DOCUMENT_ROOT . '/core/lib/functions_be.lib.php';
+					$paymentref = dolBECalculateStructuredCommunication($invoicestatic->ref, $invoicestatic->type);
+				}
 
-					$invoicestatic = new Facture($this->db);
-					$invoicestatic->fetch($row_idfac);
+				$scheme = dolPayRefDetectScheme($paymentref);
 
-					$invoicePaymentKey = dolBECalculateStructuredCommunication($invoicestatic->ref, $invoicestatic->type);
-					$XML_DEBITOR .= '					<strd>' . $invoicePaymentKey . '</strd>' . $CrLf;
+				// The finnish banks expect a valid national reference with the SCOR code
+				// too, see the ISO 20022 payment guide of Finance Finland.
+				$finnishscor = false;
+				if ($scheme == 'FI') {
+					include_once DOL_DOCUMENT_ROOT . '/core/lib/functions_fi.lib.php';
+					$finnishscor = dolFIIsValidReference($paymentref);
+				}
+
+				if ($scheme == 'SCOR' || $scheme == 'BBA' || $finnishscor) {
+					// ISO 20022 needs the reference inside a CdtrRefInf block. SCOR is the
+					// code for ISO 11649, BBA the proprietary scheme of the belgian banks.
+					$XML_DEBITOR .= '					<Strd>' . $CrLf;
+					$XML_DEBITOR .= '						<CdtrRefInf>' . $CrLf;
+					$XML_DEBITOR .= '							<Tp>' . $CrLf;
+					$XML_DEBITOR .= '								<CdOrPrtry>' . $CrLf;
+					if ($scheme == 'SCOR' || $finnishscor) {
+						$XML_DEBITOR .= '									<Cd>SCOR</Cd>' . $CrLf;
+					} else {
+						$XML_DEBITOR .= '									<Prtry>BBA</Prtry>' . $CrLf;
+					}
+					$XML_DEBITOR .= '								</CdOrPrtry>' . $CrLf;
+					$XML_DEBITOR .= '							</Tp>' . $CrLf;
+					$XML_DEBITOR .= '							<Ref>' . dolEscapeXML(dolPayRefStrip($paymentref)) . '</Ref>' . $CrLf;
+					$XML_DEBITOR .= '						</CdtrRefInf>' . $CrLf;
+					$XML_DEBITOR .= '					</Strd>' . $CrLf;
+				} elseif ($scheme == 'FI') {
+					// Digits that are not a valid finnish reference travel as free text
+					$XML_DEBITOR .= '					<Ustrd>' . dolEscapeXML($paymentref) . '</Ustrd>' . $CrLf;
 				} else {
 					// A string with some information on payment - 140 max
-					$XML_DEBITOR .= '					<Ustrd>' . getDolGlobalString('PRELEVEMENT_USTRD', dolEscapeXML(dol_trunc(dol_string_nospecial(dol_string_unaccent($row_ref . ($row_comment ? ' - ' . $row_comment : '')), '', '', '', 1), 135, 'right', 'UTF-8', 1))) . '</Ustrd>' . $CrLf; // Free unstuctured data - 140 max
+					$XML_DEBITOR .= '					<Ustrd>' . getDolGlobalString('PRELEVEMENT_USTRD', self::sepaEscapeXML(dol_trunc(dol_string_nospecial(dol_string_unaccent($row_ref . ($row_comment ? ' - ' . $row_comment : '')), '', '', '', 1), 135, 'right', 'UTF-8', 1))) . '</Ustrd>' . $CrLf; // Free unstuctured data - 140 max
 				}
 				$XML_DEBITOR .= '				</RmtInf>' . $CrLf;
 				$XML_DEBITOR .= '			</DrctDbtTxInf>' . $CrLf;
@@ -2521,24 +2836,28 @@ class BonPrelevement extends CommonObject
 				 $XML_CREDITOR .= '				</DrctDbtTx>'.$CrLf;
 				 */
 				//$XML_CREDITOR .= '				<ChrgBr>SLEV</ChrgBr>'.$CrLf;
-				$XML_CREDITOR .= '				<CdtrAgt>' . $CrLf;
-				$XML_CREDITOR .= '					<FinInstnId>' . $CrLf;
-				$XML_CREDITOR .= '						<BIC>' . $row_bic . '</BIC>' . $CrLf;
-				$XML_CREDITOR .= '					</FinInstnId>' . $CrLf;
-				$XML_CREDITOR .= '				</CdtrAgt>' . $CrLf;
+				if ($this->sepa_schema_version == '9') {
+					if (!empty($row_bic)) {
+						$XML_CREDITOR .= '				<CdtrAgt>' . $CrLf;
+						$XML_CREDITOR .= '					<FinInstnId>' . $CrLf;
+						$XML_CREDITOR .= '						<BICFI>' . $row_bic . '</BICFI>' . $CrLf;
+						$XML_CREDITOR .= '					</FinInstnId>' . $CrLf;
+						$XML_CREDITOR .= '				</CdtrAgt>' . $CrLf;
+					}
+				} else {
+					$XML_CREDITOR .= '				<CdtrAgt>' . $CrLf;
+					$XML_CREDITOR .= '					<FinInstnId>' . $CrLf;
+					$XML_CREDITOR .= '						<BIC>' . $row_bic . '</BIC>' . $CrLf;
+					$XML_CREDITOR .= '					</FinInstnId>' . $CrLf;
+					$XML_CREDITOR .= '				</CdtrAgt>' . $CrLf;
+				}
 				$XML_CREDITOR .= '				<Cdtr>' . $CrLf;
-				$XML_CREDITOR .= '					<Nm>' . dolEscapeXML(strtoupper(dol_string_nospecial(dol_string_unaccent($row_nom), ' '))) . '</Nm>' . $CrLf;
-				$XML_CREDITOR .= '					<PstlAdr>' . $CrLf;
-				$XML_CREDITOR .= '						<Ctry>' . $row_country_code . '</Ctry>' . $CrLf;
-				$addressline1 = strtr($row_address, array(chr(13) => ", ", chr(10) => ""));
-				$addressline2 = strtr($row_zip . (($row_zip && $row_town) ? ' ' : '') . (string) $row_town, array(chr(13) => ", ", chr(10) => ""));
-				if (trim($addressline1)) {
-					$XML_CREDITOR .= '						<AdrLine>' . dolEscapeXML(dol_trunc(dol_string_nospecial(dol_string_unaccent($addressline1), ' '), 70, 'right', 'UTF-8', 1)) . '</AdrLine>' . $CrLf;
+				$creditorname = strtoupper(dol_string_nospecial(dol_string_unaccent($row_nom), ' '));
+				if ($this->sepa_schema_version == '9') {
+					$creditorname = dol_trunc($creditorname, 70, 'right', 'UTF-8', 1);
 				}
-				if (trim($addressline2)) {
-					$XML_CREDITOR .= '						<AdrLine>' . dolEscapeXML(dol_trunc(dol_string_nospecial(dol_string_unaccent($addressline2), ' '), 70, 'right', 'UTF-8', 1)) . '</AdrLine>' . $CrLf;
-				}
-				$XML_CREDITOR .= '					</PstlAdr>' . $CrLf;
+				$XML_CREDITOR .= '					<Nm>' . self::sepaEscapeXML($creditorname) . '</Nm>' . $CrLf;
+				$XML_CREDITOR .= $this->buildSEPAPostalAddressXML($row_address, $row_zip, $row_town, $row_country_code, "\t\t\t\t\t", $CrLf);
 				$XML_CREDITOR .= '				</Cdtr>' . $CrLf;
 				$XML_CREDITOR .= '				<CdtrAcct>' . $CrLf;
 				$XML_CREDITOR .= '					<Id>' . $CrLf;
@@ -2546,8 +2865,27 @@ class BonPrelevement extends CommonObject
 				$XML_CREDITOR .= '					</Id>' . $CrLf;
 				$XML_CREDITOR .= '				</CdtrAcct>' . $CrLf;
 				$XML_CREDITOR .= '				<RmtInf>' . $CrLf;
-				// A string with some information on payment - 140 max
-				$XML_CREDITOR .= '					<Ustrd>' . getDolGlobalString('CREDITTRANSFER_USTRD', dolEscapeXML(dol_trunc(dol_string_nospecial(dol_string_unaccent($row_ref . ($row_comment ? ' - ' . $row_comment : '')), '', '', '', 1), 135, 'right', 'UTF-8', 1))) . '</Ustrd>' . $CrLf; // Free unstructured data - 140 max
+				include_once DOL_DOCUMENT_ROOT . '/core/lib/functions_creditorref.lib.php';
+				$scheme = dolPayRefDetectScheme($row_paymentref);
+				if ($scheme == 'QRR' || $scheme == 'SCOR') {
+					$XML_CREDITOR .= '					<Strd>' . $CrLf;
+					$XML_CREDITOR .= '						<CdtrRefInf>' . $CrLf;
+					$XML_CREDITOR .= '							<Tp>' . $CrLf;
+					$XML_CREDITOR .= '								<CdOrPrtry>' . $CrLf;
+					if ($scheme == 'QRR') {
+						$XML_CREDITOR .= '									<Prtry>QRR</Prtry>' . $CrLf;
+					} else {
+						$XML_CREDITOR .= '									<Cd>SCOR</Cd>' . $CrLf;
+					}
+					$XML_CREDITOR .= '								</CdOrPrtry>' . $CrLf;
+					$XML_CREDITOR .= '							</Tp>' . $CrLf;
+					$XML_CREDITOR .= '							<Ref>' . dolEscapeXML(dolPayRefStrip($row_paymentref)) . '</Ref>' . $CrLf;
+					$XML_CREDITOR .= '						</CdtrRefInf>' . $CrLf;
+					$XML_CREDITOR .= '					</Strd>' . $CrLf;
+				} else {
+					// A string with some information on payment - 140 max
+					$XML_CREDITOR .= '					<Ustrd>' . getDolGlobalString('CREDITTRANSFER_USTRD', self::sepaEscapeXML(dol_trunc(dol_string_nospecial(dol_string_unaccent($row_ref . ($row_comment ? ' - ' . $row_comment : '')), '', '', '', 1), 135, 'right', 'UTF-8', 1))) . '</Ustrd>' . $CrLf; // Free unstructured data - 140 max
+				}
 				$XML_CREDITOR .= '				</RmtInf>' . $CrLf;
 				$XML_CREDITOR .= '			</CdtTrfTxInf>' . $CrLf;
 
@@ -2643,7 +2981,7 @@ class BonPrelevement extends CommonObject
 	 *	@param	int		$nombre				0 or 1
 	 *	@param	float	$total				Total
 	 *	@param	string	$CrLf				End of line character
-	 *  @param	string	$format				FRST or RCUR or ALL
+	 *  @param	string	$format				FRST, RCUR, OOFF or FNAL
 	 *  @param	string	$type				'direct-debit' or 'bank-transfer'
 	 *  @param	int		$fk_bank_account	Bank account ID the receipt is generated for. Will use the ID into the setup of module Direct Debit or Credit Transfer if 0.
 	 *	@return	string						String with SEPA Sender
@@ -2715,18 +3053,12 @@ class BonPrelevement extends CommonObject
 				$XML_SEPA_INFO .= '			</PmtTpInf>' . $CrLf;
 				$XML_SEPA_INFO .= '			<ReqdColltnDt>' . $dateTime_ETAD . '</ReqdColltnDt>' . $CrLf;
 				$XML_SEPA_INFO .= '			<Cdtr>' . $CrLf;
-				$XML_SEPA_INFO .= '				<Nm>' . dolEscapeXML(strtoupper(dol_string_nospecial(dol_string_unaccent($this->raison_sociale), ' '))) . '</Nm>' . $CrLf;
-				$XML_SEPA_INFO .= '				<PstlAdr>' . $CrLf;
-				$XML_SEPA_INFO .= '					<Ctry>' . $country[1] . '</Ctry>' . $CrLf;
-				$addressline1 = strtr(getDolGlobalString('MAIN_INFO_SOCIETE_ADDRESS'), array(chr(13) => ", ", chr(10) => ""));
-				$addressline2 = strtr(getDolGlobalString('MAIN_INFO_SOCIETE_ZIP') . ((getDolGlobalString('MAIN_INFO_SOCIETE_ZIP') || ' ' . getDolGlobalString('MAIN_INFO_SOCIETE_TOWN')) ? ' ' : '') . getDolGlobalString('MAIN_INFO_SOCIETE_TOWN'), array(chr(13) => ", ", chr(10) => ""));
-				if ($addressline1) {
-					$XML_SEPA_INFO .= '					<AdrLine>' . dolEscapeXML(dol_trunc(dol_string_nospecial(dol_string_unaccent($addressline1), ' '), 70, 'right', 'UTF-8', 1)) . '</AdrLine>' . $CrLf;
-				}
-				if ($addressline2) {
-					$XML_SEPA_INFO .= '					<AdrLine>' . dolEscapeXML(dol_trunc(dol_string_nospecial(dol_string_unaccent($addressline2), ' '), 70, 'right', 'UTF-8', 1)) . '</AdrLine>' . $CrLf;
-				}
-				$XML_SEPA_INFO .= '				</PstlAdr>' . $CrLf;
+				$XML_SEPA_INFO .= '				<Nm>' . self::sepaEscapeXML(strtoupper(dol_string_nospecial(dol_string_unaccent($this->raison_sociale), ' '))) . '</Nm>' . $CrLf;
+				$sender_address = (string) getDolGlobalString('MAIN_INFO_SOCIETE_ADDRESS');
+				$sender_zip = (string) getDolGlobalString('MAIN_INFO_SOCIETE_ZIP');
+				$sender_town = (string) getDolGlobalString('MAIN_INFO_SOCIETE_TOWN');
+				$sender_country_code = (string) ($country[1] ?? '');
+				$XML_SEPA_INFO .= $this->buildSEPAPostalAddressXML($sender_address, $sender_zip, $sender_town, $sender_country_code, "\t\t\t\t", $CrLf);
 				$XML_SEPA_INFO .= '			</Cdtr>' . $CrLf;
 				$XML_SEPA_INFO .= '			<CdtrAcct>' . $CrLf;
 				$XML_SEPA_INFO .= '				<Id>' . $CrLf;
@@ -2735,15 +3067,15 @@ class BonPrelevement extends CommonObject
 				$XML_SEPA_INFO .= '			</CdtrAcct>' . $CrLf;
 				$XML_SEPA_INFO .= '			<CdtrAgt>' . $CrLf;
 				$XML_SEPA_INFO .= '				<FinInstnId>' . $CrLf;
-				$XML_SEPA_INFO .= '					<BIC>' . $this->emetteur_bic . '</BIC>' . $CrLf;
+				$XML_SEPA_INFO .= '				' . ($this->sepa_schema_version == '8' ? '<BICFI>' : '<BIC>') . $this->emetteur_bic . ($this->sepa_schema_version == '8' ? '</BICFI>' : '</BIC>') . $CrLf;
 				$XML_SEPA_INFO .= '				</FinInstnId>' . $CrLf;
 				$XML_SEPA_INFO .= '			</CdtrAgt>' . $CrLf;
 				/* $XML_SEPA_INFO .= '			<UltmtCdtr>'.$CrLf;
-				 $XML_SEPA_INFO .= '				<Nm>'.dolEscapeXML(strtoupper(dol_string_nospecial(dol_string_unaccent($this->raison_sociale), ' '))).'</Nm>'.$CrLf;
+				 $XML_SEPA_INFO .= '				<Nm>'.self::sepaEscapeXML(strtoupper(dol_string_nospecial(dol_string_unaccent($this->raison_sociale), ' '))).'</Nm>'.$CrLf;
 				 $XML_SEPA_INFO .= '				<PstlAdr>'.$CrLf;
 				 $XML_SEPA_INFO .= '					<Ctry>'.$country[1].'</Ctry>'.$CrLf;
-				 $XML_SEPA_INFO .= '					<AdrLine>'.dolEscapeXML(dol_trunc(dol_string_nospecial(dol_string_unaccent(getDolGlobalString('MAIN_INFO_SOCIETE_ADDRESS')), ' '), 70, 'right', 'UTF-8', 1)).'</AdrLine>'.$CrLf;
-				 $XML_SEPA_INFO .= '					<AdrLine>'.dolEscapeXML(dol_trunc(dol_string_nospecial(dol_string_unaccent(getDolGlobalString('MAIN_INFO_SOCIETE_ZIP').' '.getDolGlobalString('MAIN_INFO_SOCIETE_TOWN')), ' '), 70, 'right', 'UTF-8', 1)).'</AdrLine>'.$CrLf;
+				 $XML_SEPA_INFO .= '					<AdrLine>'.self::sepaEscapeXML(dol_trunc(dol_string_nospecial(dol_string_unaccent(getDolGlobalString('MAIN_INFO_SOCIETE_ADDRESS')), ' '), 70, 'right', 'UTF-8', 1)).'</AdrLine>'.$CrLf;
+				 $XML_SEPA_INFO .= '					<AdrLine>'.self::sepaEscapeXML(dol_trunc(dol_string_nospecial(dol_string_unaccent(getDolGlobalString('MAIN_INFO_SOCIETE_ZIP').' '.getDolGlobalString('MAIN_INFO_SOCIETE_TOWN')), ' '), 70, 'right', 'UTF-8', 1)).'</AdrLine>'.$CrLf;
 				 $XML_SEPA_INFO .= '				</PstlAdr>'.$CrLf;
 				 $XML_SEPA_INFO .= '			</UltmtCdtr>'.$CrLf;*/
 				$XML_SEPA_INFO .= '			<ChrgBr>SLEV</ChrgBr>' . $CrLf; // Field "Responsible of fees". Must be SLEV
@@ -2768,31 +3100,37 @@ class BonPrelevement extends CommonObject
 				//$XML_SEPA_INFO .= '			<BtchBookg>False</BtchBookg>'.$CrLf;
 				$XML_SEPA_INFO .= '			<NbOfTxs>' . $nombre . '</NbOfTxs>' . $CrLf;
 				$XML_SEPA_INFO .= '			<CtrlSum>' . $total . '</CtrlSum>' . $CrLf;
-				if (!empty($this->sepa_xml_pti_in_ctti) && !empty($format)) {	// @TODO Using $format (FRST ou RCUR) in a section for a Credit Transfer looks strange.
+				if (empty($this->sepa_xml_pti_in_ctti)) {	// Empty = at PmtInf, Set = at CdtTrfTxInf
 					$XML_SEPA_INFO .= '			<PmtTpInf>' . $CrLf;
 					$XML_SEPA_INFO .= '				<SvcLvl>' . $CrLf;
 					$XML_SEPA_INFO .= '					<Cd>SEPA</Cd>' . $CrLf;
 					$XML_SEPA_INFO .= '				</SvcLvl>' . $CrLf;
+					/*
 					$XML_SEPA_INFO .= '				<LclInstrm>' . $CrLf;
 					$XML_SEPA_INFO .= '					<Cd>' . $localInstrument . '</Cd>' . $CrLf;
 					$XML_SEPA_INFO .= '				</LclInstrm>' . $CrLf;
 					$XML_SEPA_INFO .= '				<SeqTp>' . $format . '</SeqTp>' . $CrLf;
+					*/
 					$XML_SEPA_INFO .= '			</PmtTpInf>' . $CrLf;
 				}
-				$XML_SEPA_INFO .= '			<ReqdExctnDt>' . dol_print_date($dateTime_ETAD, 'dayrfc') . '</ReqdExctnDt>' . $CrLf;
+				if ($this->sepa_schema_version == '9') {
+					$XML_SEPA_INFO .= '			<ReqdExctnDt>' . $CrLf;
+					$XML_SEPA_INFO .= '				<Dt>' . dol_print_date($dateTime_ETAD, 'dayrfc') . '</Dt>' . $CrLf;
+					$XML_SEPA_INFO .= '			</ReqdExctnDt>' . $CrLf;
+				} else {
+					$XML_SEPA_INFO .= '			<ReqdExctnDt>' . dol_print_date($dateTime_ETAD, 'dayrfc') . '</ReqdExctnDt>' . $CrLf;
+				}
 				$XML_SEPA_INFO .= '			<Dbtr>' . $CrLf;
-				$XML_SEPA_INFO .= '				<Nm>' . dolEscapeXML(strtoupper(dol_string_nospecial(dol_string_unaccent($this->raison_sociale), ' '))) . '</Nm>' . $CrLf;
-				$XML_SEPA_INFO .= '				<PstlAdr>' . $CrLf;
-				$XML_SEPA_INFO .= '					<Ctry>' . $country[1] . '</Ctry>' . $CrLf;
-				$addressline1 = strtr(getDolGlobalString('MAIN_INFO_SOCIETE_ADDRESS'), array(chr(13) => ", ", chr(10) => ""));
-				$addressline2 = strtr(getDolGlobalString('MAIN_INFO_SOCIETE_ZIP') . ((getDolGlobalString('MAIN_INFO_SOCIETE_ZIP') || ' ' . getDolGlobalString('MAIN_INFO_SOCIETE_TOWN')) ? ' ' : '') . getDolGlobalString('MAIN_INFO_SOCIETE_TOWN'), array(chr(13) => ", ", chr(10) => ""));
-				if ($addressline1) {
-					$XML_SEPA_INFO .= '					<AdrLine>' . dolEscapeXML(dol_trunc(dol_string_nospecial(dol_string_unaccent($addressline1), ' '), 70, 'right', 'UTF-8', 1)) . '</AdrLine>' . $CrLf;
+				$debtorname = strtoupper(dol_string_nospecial(dol_string_unaccent($this->raison_sociale), ' '));
+				if ($this->sepa_schema_version == '9') {
+					$debtorname = dol_trunc($debtorname, 70, 'right', 'UTF-8', 1);
 				}
-				if ($addressline2) {
-					$XML_SEPA_INFO .= '					<AdrLine>' . dolEscapeXML(dol_trunc(dol_string_nospecial(dol_string_unaccent($addressline2), ' '), 70, 'right', 'UTF-8', 1)) . '</AdrLine>' . $CrLf;
-				}
-				$XML_SEPA_INFO .= '				</PstlAdr>' . $CrLf;
+				$XML_SEPA_INFO .= '				<Nm>' . self::sepaEscapeXML($debtorname) . '</Nm>' . $CrLf;
+				$sender_address = (string) getDolGlobalString('MAIN_INFO_SOCIETE_ADDRESS');
+				$sender_zip = (string) getDolGlobalString('MAIN_INFO_SOCIETE_ZIP');
+				$sender_town = (string) getDolGlobalString('MAIN_INFO_SOCIETE_TOWN');
+				$sender_country_code = (string) ($country[1] ?? '');
+				$XML_SEPA_INFO .= $this->buildSEPAPostalAddressXML($sender_address, $sender_zip, $sender_town, $sender_country_code, "\t\t\t\t", $CrLf);
 				$XML_SEPA_INFO .= '			</Dbtr>' . $CrLf;
 				$XML_SEPA_INFO .= '			<DbtrAcct>' . $CrLf;
 				$XML_SEPA_INFO .= '				<Id>' . $CrLf;
@@ -2801,15 +3139,15 @@ class BonPrelevement extends CommonObject
 				$XML_SEPA_INFO .= '			</DbtrAcct>' . $CrLf;
 				$XML_SEPA_INFO .= '			<DbtrAgt>' . $CrLf;
 				$XML_SEPA_INFO .= '				<FinInstnId>' . $CrLf;
-				$XML_SEPA_INFO .= '					<BIC>' . $this->emetteur_bic . '</BIC>' . $CrLf;
+				$XML_SEPA_INFO .= '					' . ($this->sepa_schema_version == '9' ? '<BICFI>' : '<BIC>') . $this->emetteur_bic . ($this->sepa_schema_version == '9' ? '</BICFI>' : '</BIC>') . $CrLf;
 				$XML_SEPA_INFO .= '				</FinInstnId>' . $CrLf;
 				$XML_SEPA_INFO .= '			</DbtrAgt>' . $CrLf;
 				/* $XML_SEPA_INFO .= '			<UltmtCdtr>'.$CrLf;
-				 $XML_SEPA_INFO .= '				<Nm>'.dolEscapeXML(strtoupper(dol_string_nospecial(dol_string_unaccent($this->raison_sociale), ' '))).'</Nm>'.$CrLf;
+				 $XML_SEPA_INFO .= '				<Nm>'.self::sepaEscapeXML(strtoupper(dol_string_nospecial(dol_string_unaccent($this->raison_sociale), ' '))).'</Nm>'.$CrLf;
 				 $XML_SEPA_INFO .= '				<PstlAdr>'.$CrLf;
 				 $XML_SEPA_INFO .= '					<Ctry>'.$country[1].'</Ctry>'.$CrLf;
-				 $XML_SEPA_INFO .= '					<AdrLine>'.dolEscapeXML(dol_trunc(dol_string_nospecial(dol_string_unaccent(getDolGlobalString('MAIN_INFO_SOCIETE_ADDRESS')), ' '), 70, 'right', 'UTF-8', 1)).'</AdrLine>'.$CrLf;
-				 $XML_SEPA_INFO .= '					<AdrLine>'.dolEscapeXML(dol_trunc(dol_string_nospecial(dol_string_unaccent(getDolGlobalString('MAIN_INFO_SOCIETE_ZIP').' '.getDolGlobalString('MAIN_INFO_SOCIETE_TOWN')), ' '), 70, 'right', 'UTF-8', 1)).'</AdrLine>'.$CrLf;
+				 $XML_SEPA_INFO .= '					<AdrLine>'.self::sepaEscapeXML(dol_trunc(dol_string_nospecial(dol_string_unaccent(getDolGlobalString('MAIN_INFO_SOCIETE_ADDRESS')), ' '), 70, 'right', 'UTF-8', 1)).'</AdrLine>'.$CrLf;
+				 $XML_SEPA_INFO .= '					<AdrLine>'.self::sepaEscapeXML(dol_trunc(dol_string_nospecial(dol_string_unaccent(getDolGlobalString('MAIN_INFO_SOCIETE_ZIP').' '.getDolGlobalString('MAIN_INFO_SOCIETE_TOWN')), ' '), 70, 'right', 'UTF-8', 1)).'</AdrLine>'.$CrLf;
 				 $XML_SEPA_INFO .= '				</PstlAdr>'.$CrLf;
 				 $XML_SEPA_INFO .= '			</UltmtCdtr>'.$CrLf;*/
 				$XML_SEPA_INFO .= '			<ChrgBr>SLEV</ChrgBr>' . $CrLf; // Field "Responsible of fees". Must be SLEV
@@ -2968,13 +3306,13 @@ class BonPrelevement extends CommonObject
 		}
 
 		if ($mode == 'direct-debit') {
-			$sql = "SELECT p.rowid, p.date_trans as date_trans, p.date_credit as date_credit";
+			$sql = "SELECT p.rowid, p.datec, p.date_trans as date_trans, p.date_credit as date_credit";
 			$sql .= " FROM " . MAIN_DB_PREFIX . "prelevement_bons as p";
 			$sql .= " WHERE p.entity IN (" . getEntity('prelevement_bons') . ")";
 			$sql .= " AND (p.type = 'debit-order' OR p.type = 'direct-debit')";			// direct debit
 			$sql .= " AND p.statut < ".((int) BonPrelevement::STATUS_DEBITED);
 		} else {
-			$sql = "SELECT p.rowid, p.date_trans as date_trans, p.date_credit as date_credit";
+			$sql = "SELECT p.rowid, p.datec, p.date_trans as date_trans, p.date_credit as date_credit";
 			$sql .= " FROM " . MAIN_DB_PREFIX . "prelevement_bons as p";
 			$sql .= " WHERE p.entity IN (" . getEntity('prelevement_bons') . ")";
 			$sql .= " AND (p.type = 'bank-transfer' OR p.type = 'credit-transfer')";	// credit transfer
@@ -2988,13 +3326,15 @@ class BonPrelevement extends CommonObject
 
 			$response = new WorkboardResponse();
 			if ($mode == 'direct-debit') {
-				$response->warning_delay = $conf->warning_delays['bank_direct_debit'] / 60 / 60 / 24;
+				$warning_delay = (int) $conf->warning_delays['bank_direct_debit'];	// In seconds. The one of the response is in days.
+				$response->warning_delay = $warning_delay / 60 / 60 / 24;
 				$response->label = $langs->trans("PendingDirectDebitToComplete");
 				$response->labelShort = $langs->trans("PendingDirectDebitToCompleteShort");
 				$response->url = DOL_URL_ROOT . '/compta/prelevement/orders_list.php?leftmenu=checks&mainmenu=bank&search_status=0,1';
 				$response->url_late = DOL_URL_ROOT . '/compta/prelevement/orders_list.php?leftmenu=checks&mainmenu=bank&search_status=0,1';
 			} else {
-				$response->warning_delay = $conf->warning_delays['bank_credit_transfer'] / 60 / 60 / 24;
+				$warning_delay = (int) $conf->warning_delays['bank_credit_transfer'];	// In seconds. The one of the response is in days.
+				$response->warning_delay = $warning_delay / 60 / 60 / 24;
 				$response->label = $langs->trans("PendingCreditTransferToComplete");
 				$response->labelShort = $langs->trans("PendingCreditTransferToCompleteShort");
 				$response->url = DOL_URL_ROOT . '/compta/prelevement/orders_list.php?leftmenu=checks&mainmenu=bank&type=bank-transfer&search_status=0,1';
@@ -3008,14 +3348,16 @@ class BonPrelevement extends CommonObject
 			while ($obj = $this->db->fetch_object($resql)) {
 				$response->nbtodo++;
 
-				if ($this->db->jdate($obj->date_trans) < ($now - $response->warning_delay)) {
+				// An order is waiting since it was transmitted to the bank, or since its creation when it was not transmitted yet
+				$datetotest = $this->db->jdate(!empty($obj->date_trans) ? $obj->date_trans : $obj->datec);
+				if ($datetotest && $datetotest < ($now - $warning_delay)) {
 					$response->nbtodolate++;
 				}
 			}
 
 			// Return workboard only if quantity is not 0
 			//if ($response->nbtodo) {
-				return $response;
+			return $response;
 			//} else {
 			//	return 0;
 			//}

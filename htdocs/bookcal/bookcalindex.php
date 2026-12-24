@@ -3,7 +3,7 @@
  * Copyright (C) 2004-2015 Laurent Destailleur  <eldy@users.sourceforge.net>
  * Copyright (C) 2005-2012 Regis Houssin        <regis.houssin@inodbox.com>
  * Copyright (C) 2015      Jean-François Ferry	<jfefe@aternatik.fr>
- * Copyright (C) 2024-2025  Frédéric France         <frederic.france@free.fr>
+ * Copyright (C) 2024-2026  Frédéric France         <frederic.france@free.fr>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -27,8 +27,6 @@
 
 // Load Dolibarr environment
 require '../main.inc.php';
-require_once DOL_DOCUMENT_ROOT.'/core/class/html.formfile.class.php';
-
 /**
  * @var Conf $conf
  * @var DoliDB $db
@@ -37,6 +35,8 @@ require_once DOL_DOCUMENT_ROOT.'/core/class/html.formfile.class.php';
  * @var User $user
  */
 
+require_once DOL_DOCUMENT_ROOT.'/core/class/html.formfile.class.php';
+
 // Load translation files required by the page
 $langs->loadLangs(array("agenda"));
 
@@ -44,9 +44,15 @@ $action = GETPOST('action', 'aZ09');
 
 
 // Security check
-// if (! $user->hasRight('bookcal', 'myobject', 'read')) {
-// 	accessforbidden();
-// }
+if (!isModEnabled('bookcal')) {
+	accessforbidden('Module bookcal not enabled');
+}
+// The page is a landing page: a user with a read permission on calendars or on
+// availabilities is allowed, anyone else is refused (the menu entry that leads
+// here requires bookcal -> calendar -> read)
+if (!$user->hasRight('bookcal', 'calendar', 'read') && !$user->hasRight('bookcal', 'availabilities', 'read')) {
+	accessforbidden();
+}
 $socid = GETPOSTINT('socid');
 if (!empty($user->socid) && $user->socid > 0) {
 	$action = '';

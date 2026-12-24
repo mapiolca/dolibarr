@@ -41,9 +41,8 @@ class Login
 		global $db;
 		$this->db = $db;
 
-		//$conf->global->API_DISABLE_LOGIN_API = 1;
-		if (getDolGlobalString('API_DISABLE_LOGIN_API')) {
-			throw new RestException(403, "Error login APIs are disabled. You must get the token from backoffice to be able to use APIs");
+		if (!getDolGlobalInt('API_ENABLE_LOGIN_API')) {
+			throw new RestException(403, "Error: The login APIs are disabled. It is recommended to call the APIs using the DOLAPIKEY token of an allowed user instead of the login/password. API key can be set from the user card. If you really need to get the API token from the login API, you can set the constant API_ENABLE_LOGIN_API.");
 		}
 	}
 
@@ -99,9 +98,9 @@ class Login
 		global $dolibarr_main_authentication, $dolibarr_auto_user;
 
 		// Is the login API disabled ? The token must be generated from backoffice only.
-		if (getDolGlobalString('API_DISABLE_LOGIN_API')) {
-			dol_syslog("Warning: A try to use the login API has been done while the login API is disabled. You must generate or get the token from the backoffice.", LOG_WARNING);
-			throw new RestException(403, "Error, the login API has been disabled for security purpose. You must generate or get the token from the backoffice.");
+		if (!getDolGlobalString('API_ENABLE_LOGIN_API')) {
+			dol_syslog("Warning: A try to use the login API has been done while the login API is disabled (Option API_ENABLE_LOGIN_API is off). You must generate or get the DOLAPIKEY token from the backoffice instead of using the /login API.", LOG_WARNING);
+			throw new RestException(403, "Error, the login API has been disabled for security purpose (Option API_ENABLE_LOGIN_API is off). You must generate or get the DOLAPIKEY token from the backoffice instead of using the /login API.");
 		}
 
 		// Authentication mode
@@ -131,11 +130,13 @@ class Login
 		}
 
 		include_once DOL_DOCUMENT_ROOT.'/core/lib/security2.lib.php';
+		$logintotest = $login;
 		$login = checkLoginPassEntity($login, $password, $entity, $authmode, 'api');		// Check credentials.
 		if ($login === '--bad-login-validity--') {
 			$login = '';
 		}
 		if (empty($login)) {
+			$this->_callTriggerLoginFailed($logintotest, 'ErrorBadLoginPassword');
 			throw new RestException(403, 'Access denied');
 		}
 
@@ -145,6 +146,14 @@ class Login
 		$tmpuser->fetch(0, $login, '0', 0, $entity);
 		if (empty($tmpuser->id)) {
 			throw new RestException(500, 'Failed to load user');
+		}
+
+		// A password alone must not be enough for a user with a two-factor authentication, or who must set one up: such a user gets the API key from the backoffice.
+		// The answer is the same as for a bad password, so it does not tell that the password is right.
+		if (!dolTotpIsDisabledByConf() && (dolTotpGetEnrollment($this->db, $tmpuser->id) !== null || dolTotpIsRequired($this->db, $tmpuser))) {
+			dol_syslog("Login API refused for ".$login.": two-factor authentication is enabled or required, the API key must be used", LOG_WARNING);
+			$this->_callTriggerLoginFailed($login, 'TOTPRequired');
+			throw new RestException(403, 'Access denied');
 		}
 
 		// Renew the hash
@@ -159,12 +168,12 @@ class Login
 			}
 
 			// Generate token for user
-			$token = dol_hash($login.uniqid().getDolGlobalString('MAIN_API_KEY'), '1');
+			$token = dol_hash($login.bin2hex(random_bytes(32)).getDolGlobalString('MAIN_API_KEY'), 'hash');
 
 			// We store API token into database
 			$sql = "UPDATE ".MAIN_DB_PREFIX."user";
 			$sql .= " SET api_key = '".$this->db->escape(dolEncrypt($token, '', '', 'dolibarr'))."'";
-			$sql .= " WHERE login = '".$this->db->escape($login)."'";
+			$sql .= " WHERE rowid = ".((int) $tmpuser->id);
 
 			dol_syslog(get_class($this)."::login", LOG_DEBUG); // No log
 			$result = $this->db->query($sql);
@@ -187,9 +196,30 @@ class Login
 			'success' => array(
 				'code' => 200,
 				'token' => $token,
-				'entity' => $tmpuser->entity,
+				'entity' => $tmpuser->entity ?? 1,
 				'message' => 'Welcome '.$login.($reset ? ' - Token is new' : ' - This is your token (recorded for your user). You can use it to make any REST API call, or enter it into the DOLAPIKEY field to use the Dolibarr API explorer.')
 			)
 		);
+	}
+
+	/**
+	 * Record a failed login like the login page does (event USER_LOGIN_FAILED), so it is counted by the limit of failed logins per IP
+	 *
+	 * @param	string	$login		Login used
+	 * @param	string	$reason		Translation key of the reason of the failure
+	 * @return	void
+	 */
+	private function _callTriggerLoginFailed($login, $reason)
+	{
+		global $langs;
+
+		$langs->loadLangs(array('errors', 'users'));
+
+		$failuser = new User($this->db);
+		$failuser->context['audit'] = $langs->transnoentitiesnoconv($reason).' - login='.$login;
+		$failuser->context['authentication_method'] = 'api';
+		if ($failuser->call_trigger('USER_LOGIN_FAILED', $failuser) < 0) {
+			dol_syslog("Login API: failed to record the failed login: ".$failuser->error, LOG_ERR);
+		}
 	}
 }

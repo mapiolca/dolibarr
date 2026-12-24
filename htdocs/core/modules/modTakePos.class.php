@@ -205,7 +205,6 @@ class modTakePos extends DolibarrModules
 		$this->rights[$r][3] = 0;
 		$this->rights[$r][4] = 'editorderedlines';
 
-
 		// Main menu entries
 		$this->menu = array(); // List of menus to add
 		$r = 0;
@@ -334,7 +333,8 @@ class modTakePos extends DolibarrModules
 			$searchaccountid = $cashaccount->fetch(0, "CASH-POS");
 			if ($searchaccountid == 0) {
 				$cashaccount->ref = "CASH-POS";
-				$cashaccount->label = $langs->trans("DefaultCashPOSLabel");
+				$cashaccount->label = $langs->transnoentitiesnoconv("DefaultCashPOSLabel");
+				$cashaccount->currency_code = $conf->currency;
 				$cashaccount->courant = Account::TYPE_CASH; // deprecated
 				$cashaccount->type = Account::TYPE_CASH;
 				$cashaccount->country_id = $mysoc->country_id ? $mysoc->country_id : 1;
