@@ -49,6 +49,7 @@
  * @var HookManager $hookmanager
  * @var Translate $langs
  * @var User $user
+ * @var CommonObject $object
  *
  * @var ?int[]		$toselect  			Items selected on page, only used to see if not empty here
  * @var ?string		$customreportobjecttype	Object type preselected when page is shown as a tab of another page
